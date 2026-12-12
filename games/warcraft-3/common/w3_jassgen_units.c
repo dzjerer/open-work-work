@@ -26,13 +26,57 @@ typedef struct {
     bool building;
 } w3UnitGroup_t;
 
+/* The placements a GUI trigger names, in the order World Editor declares their kinds (W3_JassPlaced): a variable's
+ * prefix and its global's type. W3_Referred finds them by the same prefixes. */
+static struct {
+    cstring_t prefix, type;
+} const w3_placed[] = {
+    { "gg_unit_", "unit" },
+    { "gg_dest_", "destructable" },
+};
+
 static uint32_t W3_Hostile(w3JassIn_t const *in) { return W3_NeutralSlot(in->w3i); }
+
+/* Whether globals' lines declare name (n bytes): gg_unit_hfoo_0001 is not gg_unit_hfoo_00012. */
+static bool W3_Declared(char const *globals, uint32_t len, char const *name, size_t n) {
+    for (uint32_t i = 0; i + n < len; i++)
+        if (!memcmp(globals + i, name, n) && (globals[i + n] < '0' || globals[i + n] > '9')) return true;
+    return false;
+}
 
 bool W3_Referred(w3JassIn_t const *in, cstring_t kind, uint32_t id, uint32_t number, char *out, size_t size) {
     size_t const n = (size_t)snprintf(out, size, "gg_%s_%.4s_%04u", kind, (char const *)&id, number);
-    for (uint32_t i = 0; n < size && i + n < in->refs.len; i++)
-        if (!memcmp(in->refs.globals + i, out, n) && (in->refs.globals[i + n] < '0' || in->refs.globals[i + n] > '9')) return true;
-    return false;
+    return n < size && W3_Declared(in->refs.globals, in->refs.len, out, n);
+}
+
+static void W3_PlacedFunc(wtgFunc_t const *f, uint32_t kind, cstring_t eol, w3Text_t *t);
+
+/* A parameter's placement of kind (w3_placed's), declared when the text has none of it yet; then its call's and its
+ * array index's. A placement is a variable parameter World Editor names gg_unit_<id>_<number>. */
+static void W3_PlacedParam(wtgParam_t const *p, uint32_t kind, cstring_t eol, w3Text_t *t) {
+    cstring_t const v = p->value ? p->value : "";
+    bool const named = p->type == WTG_VARIABLE && !strncmp(v, w3_placed[kind].prefix, strlen(w3_placed[kind].prefix));
+    if (named && !W3_Declared(t->text, t->len, v, strlen(v))) W3_Line(t, eol, 1, "%-23s %-26s = null", w3_placed[kind].type, v);
+    if (p->hascall && p->call) W3_PlacedFunc(p->call, kind, eol, t);
+    if (p->array && p->index) W3_PlacedParam(p->index, kind, eol, t);
+}
+
+/* A function's placements: those of its parameters and of the functions in its lists; a disabled one's are not
+ * written, and World Editor declares none of them ((6)BomberCommand's one unit named only in a disabled action). */
+static void W3_PlacedFunc(wtgFunc_t const *f, uint32_t kind, cstring_t eol, w3Text_t *t) {
+    if (!f->enabled) return;
+    FOR_EACH_ARRAY(wtgParam_t, p, f->params) W3_PlacedParam(p, kind, eol, t);
+    FOR_EACH_ARRAY(wtgFunc_t, s, f->subs) W3_PlacedFunc(s, kind, eol, t);
+}
+
+void W3_JassPlaced(w3Triggers_t const *trigs, cstring_t eol, w3Text_t *t) {
+    /* TODO: World Editor's order among the units (and among the destructables) is not the references', the creation
+     * numbers', the names' or a Storm string hash's (docs/editor/map-script.md#placements-a-trigger-names); this is
+     * the order of the first references, so the set and Unit Creation are World Editor's but the lines' order is not */
+    FOR_LOOP(kind, sizeof(w3_placed) / sizeof(*w3_placed)) FOR_EACH_ARRAY(wtgTrigger_t, g, trigs->triggers) {
+        if (g->comment || !g->enabled || g->custom) continue; /* functions World Editor does not write */
+        FOR_EACH_ARRAY(wtgFunc_t, f, g->funcs) W3_PlacedFunc(f, (uint32_t)kind, eol, t);
+    }
 }
 
 /* What a placement is. A random unit, building or item is one by its id; an id no table lists is logged once per

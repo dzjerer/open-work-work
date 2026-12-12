@@ -65,6 +65,7 @@ static bool MapTool_JassIn(w3MapDoc_t *doc, w3JassIn_t *in, stbIniCache_t *ini, 
 }
 
 static void MapTool_FirstDiff(char const *a, uint32_t na, char const *b, uint32_t nb);
+static bool MapTool_PlacedOrderOnly(char const *a, uint32_t na, char const *b, uint32_t nb);
 static stbIniCache_t const *MapTool_TriggerData(void); /* maptool_mapscript.inc */
 
 /* Whether the script holds text as it stands. */
@@ -146,8 +147,9 @@ static void MapTool_JassWhole(w3MapDoc_t *doc, w3JassIn_t const *in, cstring_t m
     }
     W3_JassWhole(in, &(w3JassWhole_t){ head[2], head[1], head[0], &t, trig }, eol, &out);
     bool const same = out.len == len && !memcmp(out.text, script, len);
-    printf("jassgen %s: whole script %s\n", map, same ? "byte-identical" : "DIFFERS");
-    if (!same && verbose) MapTool_FirstDiff(out.text ? out.text : "", out.len, script, len);
+    bool const order = !same && MapTool_PlacedOrderOnly(out.text ? out.text : "", out.len, script, len);
+    printf("jassgen %s: whole script %s\n", map, same ? "byte-identical" : order ? "DIFFERS in the placements' order only" : "DIFFERS");
+    if (!same && !order && verbose) MapTool_FirstDiff(out.text ? out.text : "", out.len, script, len);
     W3_TextFree(&out), W3_FreeTriggers(&t);
 }
 
@@ -158,6 +160,37 @@ static void MapTool_FirstDiff(char const *a, uint32_t na, char const *b, uint32_
     int const la = (int)(memchr(a + s, '\n', na - s) ? (char *)memchr(a + s, '\n', na - s) - (a + s) : na - s);
     int const lb = (int)(memchr(b + s, '\n', nb - s) ? (char *)memchr(b + s, '\n', nb - s) - (b + s) : nb - s);
     printf("    made: %.*s\n    map:  %.*s\n", MIN(la, 200), a + s, MIN(lb, 200), b + s);
+}
+
+/* Where the line at i of s ends, past its line feed; and whether it is a placement's global (W3_JassPlaced's). */
+static uint32_t MapTool_LineEnd(char const *s, uint32_t n, uint32_t i) {
+    char const *lf = memchr(s + i, '\n', n - i);
+    return lf ? (uint32_t)(lf - s) + 1 : n;
+}
+
+static bool MapTool_IsPlaced(char const *s, uint32_t len) {
+    return (len > 9 && !memcmp(s, "    unit ", 9)) || (len > 17 && !memcmp(s, "    destructable ", 17));
+}
+
+/* Whether s holds the line (its len bytes, line feed included) at the start of one of its lines. */
+static bool MapTool_HasLine(char const *s, uint32_t n, char const *line, uint32_t len) {
+    for (uint32_t i = 0; i + len <= n; i = MapTool_LineEnd(s, n, i)) if (!memcmp(s + i, line, len)) return true;
+    return false;
+}
+
+/* Whether a and b are the same but for the order of the placements' globals, whose order World Editor's own is not
+ * found (W3_JassPlaced's TODO): the same lines in order once those are left out, and the same ones of those. */
+static bool MapTool_PlacedOrderOnly(char const *a, uint32_t na, char const *b, uint32_t nb) {
+    uint32_t i = 0, j = 0, pa = 0, pb = 0, ea, eb;
+    for (;;) {
+        for (; i < na && (ea = MapTool_LineEnd(a, na, i), MapTool_IsPlaced(a + i, ea - i)); i = ea, pa++)
+            if (!MapTool_HasLine(b, nb, a + i, ea - i)) return false;
+        for (; j < nb && (eb = MapTool_LineEnd(b, nb, j), MapTool_IsPlaced(b + j, eb - j)); j = eb) pb++;
+        if (i >= na || j >= nb) return i >= na && j >= nb && pa == pb && pa;
+        ea = MapTool_LineEnd(a, na, i), eb = MapTool_LineEnd(b, nb, j);
+        if (ea - i != eb - j || memcmp(a + i, b + j, ea - i)) return false;
+        i = ea, j = eb;
+    }
 }
 
 /* -jassgen: each part, generated against the map's (same, DIFFER, absent from both, foreign), then the rewrite of the

@@ -31,6 +31,10 @@ void W3_JassWhole(w3JassIn_t const *in, w3JassWhole_t const *w, cstring_t eol, w
     w3JassIn_t own = *in;
     /* the triggers' variables, as a script's globals hold them, are what the generated parts refer to */
     bool const runinit = W3_JassTrigPart(w, JT_REFS, eol, &vars);
+    /* fix: the placed units and destructables the GUI triggers name follow the triggers' globals, as World Editor
+     * declares them; with the triggers' alone the script named undeclared gg_unit_ variables, which the save's check
+     * refuses, and Unit Creation created those units with u instead of setting their globals */
+    W3_JassPlaced(w->triggers, eol, &vars);
     own.refs = (w3JassRefs_t){ .globals = vars.text, .len = vars.len, .runinit = runinit };
     W3_Top(w, eol, out);
     W3_Header("Global Variables", eol, out);
