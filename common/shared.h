@@ -1224,15 +1224,24 @@ typedef struct {
 /* Typed payload of FT_TEXT/FT_STRING (and the text of a uiNameTag_t): how the client draws the frame's text.
  * Offsets and the line advance are in UI_FRAMEPOINT_SCALE wire units of the UI, like frame points. */
 typedef struct {
-    uiFontJustificationH_t textalignx: 4;
-    uiFontJustificationV_t textaligny: 4;
+    /* uint8_t, not the enum types: the Microsoft rules gave the enums a 4-byte unit, so a Windows peer put offsetx at
+     * byte 4 and font at 8, and each side of a Linux-Windows LAN game read the other's labels with font 0 (#461). */
+    uint8_t textalignx: 4; /* uiFontJustificationH_t */
+    uint8_t textaligny: 4; /* uiFontJustificationV_t */
     int16_t offsetx;
     int16_t offsety;
     RESOURCE font;
     uint16_t lineheight; /* distance from one line to the next; 0 = the renderer's own advance for the font */
     int16_t shadowx, shadowy; /* text shadow offset, positive y up as in FDF FontShadowOffset */
     color32_t shadow; /* FDF FontShadowColor; alpha 0 draws no shadow */
+    uint16_t reserved; /* written as 0; the tail padding the enum bitfields used to imply, keeping the 20-byte image */
 } uiLabel_t;
+
+/* The layout wire copies uiLabel_t byte for byte, so it must lay out alike under the Unix and the Microsoft bitfield
+ * rules (MinGW's -mms-bitfields default). These pin the Unix image; `make test-wire-abi` checks them under both. */
+_Static_assert(offsetof(uiLabel_t, font) == 6, "uiLabel_t.font must sit at byte 6 on every platform's wire");
+_Static_assert(offsetof(uiLabel_t, shadow) == 14, "uiLabel_t.shadow must sit at byte 14 on every platform's wire");
+_Static_assert(sizeof(uiLabel_t) == 20, "uiLabel_t must stay 20 bytes on the wire");
 
 typedef struct {
     RESOURCE font;

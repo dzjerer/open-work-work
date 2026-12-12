@@ -56,6 +56,34 @@ PR #628 adds `net.layout_point_fields_survive_the_wire` to exercise the actual
 layout encoder and client decoder. This diagnostic checks packing; it does not
 replace a native Windows build for SDK, linker, or runtime verification.
 
+## Payload ABI
+
+Frame payloads (`uiFrame_t.buffer`) cross the wire as raw bytes: the game writes
+the struct with `UI_WriteProxyFrame`, the client casts `buffer.data` back. Every
+payload struct the client casts must therefore have the same offsets under the
+Unix and the Microsoft bitfield rules, or a LAN game between a Linux and a
+Windows build misreads it while same-OS games work.
+
+`uiLabel_t` was the case that broke ([#461](https://github.com/saschb2b/open-work-work/issues/461),
+protocol 40): its alignment bitfields were declared with the enum types, which
+the Microsoft rules give a 4-byte unit. A Windows build put `offsetx` at byte 4
+and `font` at 8 instead of 2 and 6, so each side read the other's labels with
+font 0 and drew no text: no tooltips, a blank F10 menu, in both directions. The
+fields are now `uint8_t` bitfields (a 1-byte unit under both rules) with an
+explicit `reserved` tail, which keeps the Unix image unchanged.
+
+- Declare payload bitfields with one small fixed-width type per allocation unit
+  (`uint8_t`, or `uint32_t` where the unit is a whole `NFT_LONG`); never an enum.
+- Pin a payload's offsets with `_Static_assert` next to its definition in
+  `common/shared.h`. `make test-wire-abi` (part of `make test`) compiles
+  `shared.h` with `-mms-bitfields`, so an x86 Linux run fails where only a
+  Windows build would change the layout.
+- To compare every `ui*_t` at once, compile a file declaring one variable of
+  each with `-g -c`, once plain and once with `-mms-bitfields`, and diff
+  `gdb -batch -ex 'ptype /o uiLabel_t' ...` output between the two objects.
+- `tools/lan_pair.py` runs host and guests on one machine and OS, so it cannot
+  see an ABI mismatch; `--guest wine` with a current Windows build can.
+
 ## What Went Wrong
 
 In the first textured WoW quest scrollbar implementation, I made the mistake of
