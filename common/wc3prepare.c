@@ -234,7 +234,7 @@ int WC3Prepare_Run(cstring_t data_dir, cstring_t home_dir, FILE *out) {
     if (!WC3Data_Probe(data_dir, &probe)) {
         prepare_clear_done(home_dir);
         if (probe.reforged)
-            prepare_emit(out, "wrong-input game That is Warcraft III: Reforged, not the classic game. Choose a classic (1.29.2 Legacy or older) folder that contains War3.mpq.");
+            prepare_emit(out, "wrong-input game That is Warcraft III: Reforged, not the classic game. Choose a classic (1.29.2 Legacy) folder that contains War3.mpq.");
         else if (probe.problem[0])
             prepare_emit(out, "wrong-input game %s", probe.problem);
         else

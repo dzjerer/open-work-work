@@ -150,14 +150,14 @@ first draw (`renderer/r_shader.c`), and TrueType glyph atlases bake lazily at th
   then folders it recognises but can't play. Each row has a one-line description ("Reign of Chaos + The Frozen
   Throne (1.29.2)"), the path (shortened in the middle when long), and a tag: where it was found, yellow **check**
   when it plays but something is missing (`War3Local.mpq`, half of The Frozen Throne), or red **cannot play**
-  (Reforged, a damaged or incomplete `War3.mpq`). The focused row explains its tag under the list.
+  (Reforged, a damaged or incomplete `War3.mpq`, a patch older than 1.29: [older versions](#older-versions)). The focused row explains its tag under the list.
 - **Select** uses the selected install. **Choose Folder…** opens a folder picker (below). **Search Again** rescans.
   **Quit** closes the game; with an install to go back to it reads **Back**.
 - **Drag and drop**: dropping the folder, or a file inside it such as `War3.mpq`, onto the window uses that folder.
 - **Messages** say exactly what is wrong. For a folder without `War3.mpq`: "There is no War3.mpq in …, choose the
   folder that contains War3.mpq". For Reforged: "That is Warcraft III: Reforged …".
 - **Nothing found**: the title reads "Warcraft III Not Found", and an empty state explains which folder is needed and
-  where Battle.net, CD and Steam Deck users find it.
+  where Battle.net, copied-folder and Steam Deck users find it (1.29.2; the discs' own versions are refused).
 
 Controller: D-pad, A select, X choose folder, Y search again, B back or quit.
 
@@ -167,8 +167,8 @@ Controller: D-pad, A select, X choose folder, Y search again, B back or quit.
 
 Steam Deck Game Mode (gamescope) has no usable system dialog, and some desktops have no picker installed. There,
 **Choose Folder…** opens a browser drawn by the game itself, starting in the home folder. It lists subfolders
-(hidden ones skipped), tags those that hold `War3.mpq` as **Warcraft III** and Reforged folders as **Reforged:
-cannot play**, and enables **Use This Folder** once the folder shown holds the game. **Home** and **SD Card / USB**
+(hidden ones skipped), tags those that hold `War3.mpq` as **Warcraft III**, Reforged folders as **Reforged:
+cannot play** and patches before 1.29 as **Too old: cannot play**, and enables **Use This Folder** once the folder shown holds the game. **Home** and **SD Card / USB**
 (`/run/media/<user>`) jump to the usual places. Controller: A opens, B goes up a folder, Y uses the folder shown,
 X goes back to the list; the mouse wheel moves the selection. Game Mode is detected from `XDG_CURRENT_DESKTOP`
 containing `gamescope`, `SteamGamepadUI` or `GAMESCOPE_WAYLAND_DISPLAY`.
@@ -254,6 +254,22 @@ Battle.net Windows machine can hold both `D:\Warcraft III` (Reforged, `_retail_\
 clients list it as "Warcraft III (Archiv)"). Battle.net writes no `InstallPath`; its uninstall entry's
 `InstallLocation` is the only record of where the library is.
 
+### Older versions
+
+Only 1.29 and later classic data plays (owner, issue #460: from 1.27 Reign of Chaos played only its campaign and
+The Frozen Throne did not start). `WC3Data_Probe` takes the version from the first of these that says one, sets
+`too_old` below 1.29, clears `roc`/`tft` and writes the reason into `problem` ("Warcraft III 1.28.5 is too old:
+Open Work Work needs 1.29.2 …"), which the launcher page, the chooser, a dropped or picked folder and
+`WC3Prepare_Run` all show:
+
+| Source | Example | Note |
+|---|---|---|
+| `.build.info`'s active `Version` | `1.29.2.9232-legacy-tft` | Battle.net installs |
+| `Warcraft III.exe`'s `VS_FIXEDFILEINFO` (signature `0xFEEF04BD`, then struct version `0x00010000`, then file version) | `1.29.2.9231` | Copied folders; the 1.29.2 exe is 14 MB with the block 13.9 MB in, about 30 ms to find |
+| `War3Patch.mpq` present | `1.27 or older` | 1.28 folded the patch archive into the main ones; checked last because a 1.29.2 copied over an old folder can keep it |
+
+A folder none of them dates (bare archives, the test fixtures) is let through.
+
 | OS | Places |
 |---|---|
 | All | `$WARCRAFT_III_PATH`; `.`, `data`, `Warcraft III` next to the game |
@@ -282,7 +298,8 @@ on an `SDL_DROPFILE` that `SDL_PushEvent` queued. `launcher.window_is_plain_what
 SDL's dummy video driver (one 1024 by 768 screen), so the launcher's resize goes through its real path with the
 game's Borderless set; `launcher.window_size_suits_the_screen` checks the size rule on screens from a laptop's to an
 unscaled 4K one. The same suite covers the detector (`wc3data.*`: letter case,
-versions, Reforged, empty folders, damaged and incomplete archives, half-present The Frozen Throne).
+versions, Reforged, empty folders, damaged and incomplete archives, half-present The Frozen Throne); versions older
+than 1.29 are in `games/warcraft-3/tests/test_launcher_old_version.c`.
 
 To see it, give each run its own user folder, so the player's real config isn't touched, and drive it through
 `com_cmdfile`:

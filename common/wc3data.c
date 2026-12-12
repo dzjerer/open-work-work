@@ -22,6 +22,10 @@
 #include <sys/stat.h>
 #endif
 
+#define WC3DATA_EXE_CHUNK 65536 // bytes; one read of Warcraft III.exe while looking for its version block
+#define WC3DATA_MIN_MAJOR 1     // the oldest version that plays is 1.29 (issue #460): its major ...
+#define WC3DATA_MIN_MINOR 29    // ... and minor number; 1.27 half-started in issue #460
+
 /* Case-insensitive lookup inside one folder: CD and Wine installs use WAR3.MPQ, war3.mpq and War3.mpq alike.
  * Writes the full path of the match to `found` (when given). */
 static bool WC3Data_FindEntry(cstring_t dir, cstring_t name, bool want_dir, string_t found, size_t found_size) {
@@ -120,6 +124,49 @@ static void WC3Data_ReadVersion(cstring_t dir, string_t out, size_t out_size) {
     fclose(file);
 }
 
+static uint32_t WC3Data_U32(uint8_t const *b) { return b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24; }
+
+/* A copied folder has no .build.info, but every Warcraft III.exe since 1.28 carries its version in its resources:
+ * a VS_FIXEDFILEINFO, found by its signature and struct version, then the file version as four 16-bit numbers
+ * ("1.29.2.9231"). The 1.29.2 exe is 14 MB with the block near its end; it is read only when nothing else says. */
+static void WC3Data_ReadExeVersion(cstring_t dir, string_t out, size_t out_size) {
+    uint8_t buf[WC3DATA_EXE_CHUNK + 15];
+    size_t have = 0, got;
+    PATHSTR path;
+    FILE *file;
+
+    if (!WC3Data_FindEntry(dir, "Warcraft III.exe", false, path, sizeof(path)) || !(file = fopen(path, "rb"))) return;
+    while ((got = fread(buf + have, 1, sizeof(buf) - have, file)) > 0) {
+        have += got;
+        for (size_t i = 0; i + 16 <= have; i++) {
+            if (WC3Data_U32(buf + i) != 0xFEEF04BD || WC3Data_U32(buf + i + 4) != 0x00010000) continue;
+            uint32_t const ms = WC3Data_U32(buf + i + 8), ls = WC3Data_U32(buf + i + 12);
+            snprintf(out, out_size, "%u.%u.%u.%u", ms >> 16, ms & 0xffff, ls >> 16, ls & 0xffff);
+            fclose(file);
+            return;
+        }
+        memmove(buf, buf + have - MIN(have, 15), MIN(have, 15)); /* a block may straddle two reads */
+        have = MIN(have, 15);
+    }
+    fclose(file);
+}
+
+/* "1.29.2.9232-legacy-tft" reads better as "1.29.2"; "1.27 or older" stays as it is. */
+static void WC3Data_ShortVersion(cstring_t version, string_t out, size_t out_size) {
+    char const *third_dot = version;
+    for (int dots = 0; third_dot && dots < 3; dots++) third_dot = strchr(third_dot + (dots ? 1 : 0), '.');
+    if (strchr(version, ' ') || !third_dot) snprintf(out, out_size, "%s", version);
+    else snprintf(out, out_size, "%.*s", (int)(third_dot - version), version);
+}
+
+/* Open Work Work is built and checked against 1.29.2's data only: from a 1.27 folder (issue #460) Reign of Chaos
+ * played only its campaign and The Frozen Throne did not start. An unknown version (bare archives) is let through. */
+static bool WC3Data_TooOld(cstring_t version) {
+    int major, minor;
+    return sscanf(version, "%d.%d", &major, &minor) == 2 && (major < WC3DATA_MIN_MAJOR ||
+                                                              (major == WC3DATA_MIN_MAJOR && minor < WC3DATA_MIN_MINOR));
+}
+
 bool WC3Data_Probe(cstring_t dir, wc3Data_t *out) {
     uint32_t have = 0, want = 0;
     wc3MpqState_t main_state, tft_state;
@@ -151,23 +198,28 @@ bool WC3Data_Probe(cstring_t dir, wc3Data_t *out) {
     out->reforged = !out->roc && main_state == WC3_MPQ_MISSING &&
                     (WC3Data_HasEntry(dir, "_retail_", true) ||
                      (WC3Data_HasEntry(dir, ".build.info", false) && WC3Data_HasEntry(dir, "Data", true)));
+    /* Battle.net's record first, then the exe's own; War3Patch.mpq only when neither says, since a 1.29.2 copied over
+     * an old folder can keep one. */
     WC3Data_ReadVersion(dir, out->version, sizeof(out->version));
+    if (!out->version[0] && out->roc) WC3Data_ReadExeVersion(dir, out->version, sizeof(out->version));
     if (!out->version[0] && out->old_patch) snprintf(out->version, sizeof(out->version), "1.27 or older");
+    if (out->roc && (out->too_old = WC3Data_TooOld(out->version))) {
+        char version[32];
+        WC3Data_ShortVersion(out->version, version, sizeof(version));
+        snprintf(out->problem, sizeof(out->problem), "Warcraft III %s is too old: Open Work Work needs 1.29.2. In "
+                 "Battle.net, install Warcraft III (Legacy) and choose its folder.", version);
+        out->roc = out->tft = false;
+    }
     return out->roc;
 }
 
 void WC3Data_Describe(wc3Data_t const *data, string_t out, size_t out_size) {
-    char version[48] = "";
+    char version[48] = "", bare[32];
 
-    if (data->version[0] && !strchr(data->version, ' ')) {
-        /* "1.29.2.9232" reads better as "1.29.2". */
-        char const *third_dot = data->version;
-        for (int dots = 0; third_dot && dots < 3; dots++) third_dot = strchr(third_dot + (dots ? 1 : 0), '.');
-        snprintf(version, sizeof(version), " (%.*s)",
-                 (int)(third_dot ? (size_t)(third_dot - data->version) : strlen(data->version)), data->version);
-    }
-    if (data->version[0] && strchr(data->version, ' ')) snprintf(version, sizeof(version), " (%s)", data->version);
+    WC3Data_ShortVersion(data->version, bare, sizeof(bare));
+    if (bare[0]) snprintf(version, sizeof(version), " (%s)", bare);
     if (data->reforged) snprintf(out, out_size, "Warcraft III: Reforged files%s, not the classic game files", version);
+    else if (data->too_old) snprintf(out, out_size, "Warcraft III %s: too old, 1.29.2 needed", bare);
     else if (!data->roc && data->problem[0]) snprintf(out, out_size, "Damaged Warcraft III files");
     else if (data->tft) snprintf(out, out_size, "Reign of Chaos + The Frozen Throne%s", version);
     else if (data->roc) snprintf(out, out_size, "Reign of Chaos%s", version);

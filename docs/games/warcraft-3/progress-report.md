@@ -1,6 +1,7 @@
 # What Plays and What Differs
 
-Open Work Work plays Reign of Chaos and The Frozen Throne from the 1.29.2 Legacy data or the original CDs. It is a
+Open Work Work plays Reign of Chaos and The Frozen Throne from the 1.29.2 Legacy data; older patches are refused
+([first-run setup](../../first-run-setup.md#older-versions)). It is a
 rewrite, not a decompilation of Blizzard's executable, so anything nobody has measured against the original can
 behave differently. This page lists the differences that are known. Each one was checked against the code on
 11 December 2026.
