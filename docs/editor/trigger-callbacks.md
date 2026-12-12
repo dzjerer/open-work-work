@@ -87,11 +87,12 @@ The 37 sections that differ, all in maps an older World Editor saved:
 
 The whole scripts made at last that still differ (10), each first outside the nested functions:
 
-- **The `gg_unit_` globals a GUI trigger names** (5 maps and the 107-trigger one: `unit gg_unit_hfoo_0012 = null`,
-  and `set gg_unit_... = CreateUnit(...)` for it in Unit Creation): the whole script from the trigger files declares
-  only the triggers' globals; a rewrite reads the others from the script (`W3_JassRefs`). **TODO:** World Editor's
-  order for them is not established (not the creation numbers';
-  [issue 452](https://github.com/saschb2b/open-work-work/issues/452)).
+- **The order of the `gg_unit_` globals a trigger names** (5 maps and the 107-trigger one): the whole script
+  declares the same ones as World Editor and sets them in Unit Creation ([placements a trigger
+  names](map-script.md#placements-a-trigger-names)), but World Editor's order among them is not found (**TODO**).
+  Past those lines each differs first in a part the rewrite also gets different: Sounds (`(6)BomberCommand`,
+  `(8)AzerothGrandPrix`, `(8)FunnyBunnysEggHunt`), Unit Creation (`(10)ExtremeCandyWar2004`, two units of the
+  107-trigger map), Destructable Objects (`(6)BlizzardTD`).
 - **The triggers' order** in `InitCustomTriggers` and the globals (`(10)ExtremeCandyWar2005`, `(10)Skibi'sCastleTD`;
   [the Trigger Editor's TODO](triggers.md)); Unit Creation's stored colour (`(4)Monolith`, [the generated
   script's](map-script.md)); the narrower type column of the two Reign of Chaos maps.

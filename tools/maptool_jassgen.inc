@@ -65,6 +65,8 @@ static bool MapTool_JassIn(w3MapDoc_t *doc, w3JassIn_t *in, stbIniCache_t *ini, 
 }
 
 static void MapTool_FirstDiff(char const *a, uint32_t na, char const *b, uint32_t nb);
+static bool MapTool_PartWays(w3Text_t const *a, w3Text_t const *b, uint32_t at[2]);
+static void MapTool_Placements(cstring_t map, w3Text_t const *made, w3Text_t const *own);
 static stbIniCache_t const *MapTool_TriggerData(void); /* maptool_mapscript.inc */
 
 /* Whether the script holds text as it stands. */
@@ -151,9 +153,12 @@ static void MapTool_JassWhole(w3MapDoc_t *doc, w3JassIn_t const *in, cstring_t m
         if (script[i] == '\n') line++;
     }
     W3_JassWhole(in, &(w3JassWhole_t){ head[2], head[1], head[0], &t, trig }, eol, &out);
-    bool const same = out.len == len && !memcmp(out.text, script, len);
-    printf("jassgen %s: whole script %s\n", map, same ? "byte-identical" : "DIFFERS");
-    if (!same && verbose) MapTool_FirstDiff(out.text ? out.text : "", out.len, script, len);
+    w3Text_t const own = { (char *)script, len, 0 }, made = { out.text ? out.text : (char *)"", out.len, 0 };
+    uint32_t at[2] = { 0, 0 };
+    bool const same = out.len == len && !memcmp(out.text, script, len), apart = !same && MapTool_PartWays(&made, &own, at);
+    printf("jassgen %s: whole script %s\n", map, same ? "byte-identical" : apart ? "DIFFERS" : "DIFFERS in the placements' order only");
+    if (apart && verbose) MapTool_FirstDiff(made.text + at[0], made.len - at[0], script + at[1], len - at[1]);
+    MapTool_Placements(map, &made, &own);
     W3_TextFree(&out), W3_FreeTriggers(&t);
 }
 
@@ -164,6 +169,70 @@ static void MapTool_FirstDiff(char const *a, uint32_t na, char const *b, uint32_
     int const la = (int)(memchr(a + s, '\n', na - s) ? (char *)memchr(a + s, '\n', na - s) - (a + s) : na - s);
     int const lb = (int)(memchr(b + s, '\n', nb - s) ? (char *)memchr(b + s, '\n', nb - s) - (b + s) : nb - s);
     printf("    made: %.*s\n    map:  %.*s\n", MIN(la, 200), a + s, MIN(lb, 200), b + s);
+}
+
+/* Where the line at i of s ends, past its line feed. */
+static uint32_t MapTool_LineEnd(char const *s, uint32_t n, uint32_t i) {
+    char const *lf = memchr(s + i, '\n', n - i);
+    return lf ? (uint32_t)(lf - s) + 1 : n;
+}
+
+/* Whether the line (len bytes) declares a placement's global (W3_JassPlaced's): "    unit", spaces, "gg_unit_...". */
+static bool MapTool_IsPlaced(char const *s, uint32_t len) {
+    FOR_LOOP(k, sizeof(w3_placed) / sizeof(*w3_placed)) {
+        uint32_t i = 4 + (uint32_t)strlen(w3_placed[k].type), n = (uint32_t)strlen(w3_placed[k].prefix);
+        if (len <= i || memcmp(s, "    ", 4) || memcmp(s + 4, w3_placed[k].type, i - 4) || s[i] != ' ') continue;
+        while (i < len && s[i] == ' ') i++;
+        if (i + n <= len && !memcmp(s + i, w3_placed[k].prefix, n)) return true;
+    }
+    return false;
+}
+
+/* Whether the line sets a placement's global: "    set gg_unit_..." in Unit Creation, "gg_dest_" in Destructables. */
+static bool MapTool_IsPlacedSet(char const *s, uint32_t len) {
+    FOR_LOOP(k, sizeof(w3_placed) / sizeof(*w3_placed)) {
+        uint32_t const n = (uint32_t)strlen(w3_placed[k].prefix);
+        if (len > 8 + n && !memcmp(s, "    set ", 8) && !memcmp(s + 8, w3_placed[k].prefix, n)) return true;
+    }
+    return false;
+}
+
+/* Whether s holds the line (its len bytes, line feed included) at the start of one of its lines. */
+static bool MapTool_HasLine(char const *s, uint32_t n, char const *line, uint32_t len) {
+    for (uint32_t i = 0; i + len <= n; i = MapTool_LineEnd(s, n, i)) if (!memcmp(s + i, line, len)) return true;
+    return false;
+}
+
+/* Where a and b first part ways once the placements' globals are left out of both, whose order World Editor's own
+ * is not found (W3_JassPlaced's TODO): the offsets of those lines in at[0] and at[1]; false when they do not. */
+static bool MapTool_PartWays(w3Text_t const *a, w3Text_t const *b, uint32_t at[2]) {
+    uint32_t i = 0, j = 0, ea, eb;
+    for (;; i = ea, j = eb) {
+        while (i < a->len && (ea = MapTool_LineEnd(a->text, a->len, i), MapTool_IsPlaced(a->text + i, ea - i))) i = ea;
+        while (j < b->len && (eb = MapTool_LineEnd(b->text, b->len, j), MapTool_IsPlaced(b->text + j, eb - j))) j = eb;
+        at[0] = i, at[1] = j;
+        if (i >= a->len || j >= b->len) return i < a->len || j < b->len;
+        ea = MapTool_LineEnd(a->text, a->len, i), eb = MapTool_LineEnd(b->text, b->len, j);
+        if (ea - i != eb - j || memcmp(a->text + i, b->text + j, ea - i)) return true;
+    }
+}
+
+/* The placements' globals and the lines that set them (Unit Creation's, Destructable Objects') of the made script
+ * against the map's, in any order: how many each has, and whether every made one is one of the map's. */
+static void MapTool_Placements(cstring_t map, w3Text_t const *made, w3Text_t const *own) {
+    static bool (*const kinds[2])(char const *, uint32_t) = { MapTool_IsPlaced, MapTool_IsPlacedSet };
+    uint32_t n[2][2] = { { 0 } };
+    bool same[2] = { true, true };
+    FOR_LOOP(k, 2) {
+        for (uint32_t i = 0, e; i < made->len; i = e) {
+            e = MapTool_LineEnd(made->text, made->len, i);
+            if (kinds[k](made->text + i, e - i)) n[k][0]++, same[k] &= MapTool_HasLine(own->text, own->len, made->text + i, e - i);
+        }
+        for (uint32_t i = 0, e; i < own->len; i = e) e = MapTool_LineEnd(own->text, own->len, i), n[k][1] += kinds[k](own->text + i, e - i);
+        same[k] &= n[k][0] == n[k][1];
+    }
+    if (n[0][0] || n[0][1] || n[1][0] || n[1][1])
+        printf("jassgen %s: placements' globals %u, the map's %u: %s; set %u, %u: %s\n", map, n[0][0], n[0][1], same[0] ? "same" : "DIFFER", n[1][0], n[1][1], same[1] ? "same" : "DIFFER");
 }
 
 /* -jassgen: each part, generated against the map's (same, DIFFER, absent from both, foreign), then the rewrite of the

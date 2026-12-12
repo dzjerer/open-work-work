@@ -22,7 +22,7 @@ with one decimal, facings and fog with three, `call F(  )` with two spaces for n
 
 | Part | From | What it holds |
 |---|---|---|
-| The globals | `war3map.w3r`, `.w3c`, `.w3s`, `.w3i`, the script | between `// Generated` and `endglobals`: `gg_rct_`, `gg_cam_`, `gg_snd_` (a `string` for music), then the `gg_trg_`, `gg_unit_` and `gg_dest_` lines the script holds (what its triggers name), the type in a column of 23 and the name in one of 26; `integer array gg_rg_NNN` per random unit table |
+| The globals | `war3map.w3r`, `.w3c`, `.w3s`, `.w3i`, the script | between `// Generated` and `endglobals`: `gg_rct_`, `gg_cam_`, `gg_snd_` (a `string` for music), then the `gg_trg_`, `gg_unit_` and `gg_dest_` lines (a rewrite keeps the script's; a whole script declares the ones its triggers name, [placements a trigger names](#placements-a-trigger-names)), the type in a column of 23 and the name in one of 26; `integer array gg_rg_NNN` per random unit table |
 | Random Groups | `war3map.w3i` | `InitRandomGroups`: one row of each unit table drawn into its `gg_rg_` array |
 | Map Item Tables | `war3map.w3i` | `ItemTableNNNNNN_DropItems` per item table |
 | Unit Item Tables | `war3mapUnits.doo` | `UnitNNNNNN_DropItems` per unit with item sets of its own, numbered by its place in the file; a set with no item in it is none |
@@ -57,8 +57,8 @@ Rules read off the install's scripts:
   (`Sound\Music\mp3Music\Comradeship.mp3`: 124927, as its maps' scripts hold). A file not found is logged and gets
   no `SetSoundDuration`.
 - **What a script's triggers name** (`gg_trg_`, `gg_unit_`, `gg_dest_` globals, whether `main` calls
-  `RunInitializationTriggers`) is read from the script itself (`W3_JassRefs`), since the editor does not decode GUI
-  triggers.
+  `RunInitializationTriggers`) is read from the script itself by a rewrite (`W3_JassRefs`); the whole script takes
+  it from the trigger files ([placements a trigger names](#placements-a-trigger-names)).
 - **Another form.** A part is in World Editor's form when each of its lines is one the generator can write
   (`w3_lines_*` in `w3_jassgen.c`). `main` counts as another form when the script lacks `InitGlobals` or
   `InitCustomTriggers`, which World Editor's `main` calls: a pasted script with only `config` and `main` is not
@@ -100,6 +100,33 @@ Initialization, Map Configuration. Line ends are CR LF.
 A map whose triggers the generator has no form for gets no whole script: the log names the trigger and the reason,
 and the map is saved with the script it had, or without one.
 
+### Placements a trigger names
+
+A placed unit or destructable that a trigger names gets a global, as World Editor 1.29.2 gives it one
+(`W3_JassPlaced` in `w3_jassgen_units.c`): after the triggers' `gg_trg_` lines, `unit gg_unit_hfoo_0012 = null` for
+each unit, then `destructable gg_dest_LTlt_0003 = null` for each destructable, each once. Unit Creation then writes
+`set gg_unit_hfoo_0012 = CreateUnit( ... )` for such a unit instead of `set u =`, and Destructable Objects creates
+each such destructable into its global (`CreateAllDestructables`, which `main` calls). Without them the script named
+variables it never declared, which [the save's check](script.md) refuses. Read off the 9 install maps that declare
+such globals (459 of them) and a 107-trigger GUI map (44):
+
+- **A GUI trigger's reference** is a variable parameter whose value is the global's name. Every one in a function
+  World Editor writes counts: an event, a condition, an action, a call's parameter, an array index, the functions of
+  an If/Then/Else's or a loop's lists.
+- **A custom-text trigger's names count too**: every identifier in its text that starts with `gg_unit_` or
+  `gg_dest_`. The 107-trigger map declares 20 units that only its custom texts name; no install map's custom text
+  names one.
+- **What World Editor does not write declares nothing**: a reference only in a disabled function is not declared
+  (`(6)BomberCommand`'s one unit). A disabled trigger's are taken to be the same, as its functions are not written
+  either (no map at hand has one). **TODO:** the header's custom script code is not looked at: no map at hand names
+  a placement there, so whether World Editor counts it is not established.
+- **TODO: the order within the units and within the destructables is not found.** It is not the references' order
+  in `war3map.wtg` (or grouped by trigger), the creation order or numbers, the names' order, nor Storm's `SStrHash`
+  or the MPQ hashes taken modulo table sizes up to 2^13, read forwards or backwards; the custom texts' names come
+  mixed among the GUI triggers'. The generator writes them in the order of their first reference, so a whole
+  script with more than one placement differs from World Editor's in those lines' order only
+  ([issue 452](https://github.com/saschb2b/open-work-work/issues/452)).
+
 ## What the editor says
 
 A rewrite that changed the script, or found it in another form, puts `WESTRING_CUSTOMSCRIPT` on the status bar with
@@ -137,7 +164,12 @@ differing / in neither:
 The rewrite leaves 139 of the 187 scripts byte for byte (185 before this milestone, when only `war3map.w3i`'s parts
 were written: the new parts are where the misses are). The whole script is byte-identical in 143 maps (its date line
 aside), differs in 44 and is made for every one ([the nested functions](trigger-callbacks.md#measured) has why
-the GUI maps differ). Of 40 downloaded maps, 30 stay as they are (most
+the GUI maps differ). Its [placements' globals](#placements-a-trigger-names) are the map's own lines in all 9 maps
+that have any (459; in the two Reign of Chaos maps but for their narrower type column), and so are the lines that
+set them in 8 (`(10)Skibi'sCastleTD`'s Unit Creation and Destructable Objects differ anyway); `maptool -jassgen`
+says so per map (`placements' globals 57, the map's 57: same; set 57, 57: same`), and with `-v` shows the first
+difference outside those lines, whose order is not World Editor's. A 107-trigger GUI map: 44 of 44 and 44 of 44.
+Of 40 downloaded maps, 30 stay as they are (most
 hold parts in another form and are left alone) and 10 are rewritten (sound lengths, the order of items and
 destructables, hand-ordered globals); none gets a whole script (22 have no trigger files, 14 hold variables, 3 a cut-off `war3map.wtg`, 1
 parameters).
@@ -179,7 +211,7 @@ build/bin/maptool -jassgen New.w3m -data War3.mpq -data War3Local.mpq -save New-
 |---|---|
 | `games/warcraft-3/common/w3_jassgen.c`, `.h`, `w3_jassgen_local.h` | The parts' forms table, `W3_JassFind`, `W3_JassRewrite`, `W3_JassRefs`, `war3map.w3i`'s parts and `main` |
 | `w3_jassgen_places.c` | The globals, Sounds, Regions, Cameras; `W3_VarName` |
-| `w3_jassgen_units.c` | Unit Item Tables, Destructable Objects, Items, Unit Creation |
+| `w3_jassgen_units.c` | Unit Item Tables, Destructable Objects, Items, Unit Creation; `W3_JassPlaced`, the globals of the placements the triggers name |
 | `w3_jassgen_tables.c` | Random Groups, Map Item Tables, the drop function's pieces |
 | `w3_jassgen_whole.c` | `W3_JassWhole`: the header, the Triggers section, the order of the sections |
 | `w3_jassgen_trig.c`, `w3_jassgen_nest.c` | The Triggers section's pieces; a GUI trigger's functions ([the nested functions](trigger-callbacks.md)) |
@@ -200,6 +232,12 @@ build/bin/maptool -jassgen New.w3m -data War3.mpq -data War3Local.mpq -save New-
   The editor's fixture `Scripts\common.j` and `Blizzard.j` declare what a new map's script calls: a save checks a
   script that a dialog's OK rewrote, as it checks a typed one.
 - `test_editor_scen.c` and `test_editor_newmap.c` hold the rewrite on a dialog's OK and New Map's files.
+- `test_editor_jassgen_placed.c` (`editor_jassgen_placed.*`), in both editions: Footmen and a destructable placed
+  as the palettes place them; an event names the destructable, and an action, a call's parameter, an If/Then/Else's
+  branch (The Frozen Throne), a custom text, a disabled action and a disabled trigger each a Footman. The whole
+  script declares the first four Footmen in that order, then the destructable, and creates them into their globals,
+  the other two with `u`; a script that declares the same globals in another order gets the same Unit Creation and
+  destructables from a rewrite.
 - `make test-wc3-map-launch`: `process_map_launch.generated_roc_script_creates_the_placed_unit_region_and_camera`
   and `generated_tft_...` launch `Maps/Launch-generated.w3m` and `.w3x`, which test-assets builds with `maptool
   -newmap -save`, `-objects -place`, `-add -region -camera` and `-jassgen -save`. With placed units not read from
