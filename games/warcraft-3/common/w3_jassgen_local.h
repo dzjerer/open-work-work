@@ -35,9 +35,9 @@ void W3_Quote(cstring_t in, char *out, size_t size);
 void W3_VarName(cstring_t prefix, cstring_t name, char *out, size_t size);
 /* Whether the map's triggers name a placed unit ("unit") or destructable ("dest"), and then its variable in out. */
 bool W3_Referred(w3JassIn_t const *in, cstring_t kind, uint32_t id, uint32_t number, char *out, size_t size);
-/* w3_jassgen_units.c: the globals' lines of the placed units, then destructables, the functions World Editor writes
- * of the GUI triggers name (enabled triggers and functions, a call's parameters and a block's lists included), each
- * once, appended to t: what W3_Referred finds in a whole script made from the triggers. */
+/* w3_jassgen_units.c: the globals' lines of the placed units, then destructables, that what World Editor writes of
+ * the triggers names (an enabled trigger's enabled functions, a call's parameters and a block's lists included, and
+ * an enabled custom text), each once, appended to t: what W3_Referred finds in a whole script made from them. */
 void W3_JassPlaced(w3Triggers_t const *trigs, cstring_t eol, w3Text_t *t);
 /* Whether the map has placements a part creates: a section without any is not written. */
 bool W3_HasItems(w3JassIn_t const *in);

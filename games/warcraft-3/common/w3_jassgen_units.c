@@ -5,6 +5,7 @@
  * config's. The forms were read off the 1.29.2 maps' scripts; maptool -jassgen measures them against every one.
  */
 #include "games/warcraft-3/common/w3_jassgen_local.h"
+#include <ctype.h>
 #include <math.h>
 
 #define W3_RANDOM_UNIT MAKEFOURCC('u', 'D', 'N', 'R')     // war3mapUnits.doo id of a random unit
@@ -51,14 +52,29 @@ bool W3_Referred(w3JassIn_t const *in, cstring_t kind, uint32_t id, uint32_t num
 
 static void W3_PlacedFunc(wtgFunc_t const *f, uint32_t kind, cstring_t eol, w3Text_t *t);
 
-/* A parameter's placement of kind (w3_placed's), declared when the text has none of it yet; then its call's and its
- * array index's. A placement is a variable parameter World Editor names gg_unit_<id>_<number>. */
+/* A placement's global of kind (w3_placed's) named by n bytes, declared when the text has none of it yet. */
+static void W3_PlacedName(char const *name, uint32_t n, uint32_t kind, cstring_t eol, w3Text_t *t) {
+    if (!W3_Declared(t->text, t->len, name, n)) W3_Line(t, eol, 1, "%-23s %-26.*s = null", w3_placed[kind].type, (int)n, name);
+}
+
+/* A parameter's placement, then its call's and its array index's. A placement is a variable parameter World Editor
+ * names gg_unit_<id>_<number>. */
 static void W3_PlacedParam(wtgParam_t const *p, uint32_t kind, cstring_t eol, w3Text_t *t) {
     cstring_t const v = p->value ? p->value : "";
-    bool const named = p->type == WTG_VARIABLE && !strncmp(v, w3_placed[kind].prefix, strlen(w3_placed[kind].prefix));
-    if (named && !W3_Declared(t->text, t->len, v, strlen(v))) W3_Line(t, eol, 1, "%-23s %-26s = null", w3_placed[kind].type, v);
+    if (p->type == WTG_VARIABLE && !strncmp(v, w3_placed[kind].prefix, strlen(w3_placed[kind].prefix))) W3_PlacedName(v, (uint32_t)strlen(v), kind, eol, t);
     if (p->hascall && p->call) W3_PlacedFunc(p->call, kind, eol, t);
     if (p->array && p->index) W3_PlacedParam(p->index, kind, eol, t);
+}
+
+/* A custom text's placements: each identifier that starts with kind's prefix. World Editor declares them too: a
+ * 107-trigger GUI map declares 20 units that only its custom texts name, among the GUI triggers' in one order. */
+static void W3_PlacedText(char const *s, uint32_t len, uint32_t kind, cstring_t eol, w3Text_t *t) {
+    uint32_t const n = (uint32_t)strlen(w3_placed[kind].prefix);
+    for (uint32_t i = 0, e; i + n <= len; i++) {
+        if (memcmp(s + i, w3_placed[kind].prefix, n) || (i && (isalnum((unsigned char)s[i - 1]) || s[i - 1] == '_'))) continue;
+        for (e = i + n; e < len && (isalnum((unsigned char)s[e]) || s[e] == '_'); e++);
+        W3_PlacedName(s + i, e - i, kind, eol, t), i = e;
+    }
 }
 
 /* A function's placements: those of its parameters and of the functions in its lists; a disabled one's are not
@@ -74,8 +90,9 @@ void W3_JassPlaced(w3Triggers_t const *trigs, cstring_t eol, w3Text_t *t) {
      * numbers', the names' or a Storm string hash's (docs/editor/map-script.md#placements-a-trigger-names); this is
      * the order of the first references, so the set and Unit Creation are World Editor's but the lines' order is not */
     FOR_LOOP(kind, sizeof(w3_placed) / sizeof(*w3_placed)) FOR_EACH_ARRAY(wtgTrigger_t, g, trigs->triggers) {
-        if (g->comment || !g->enabled || g->custom) continue; /* functions World Editor does not write */
-        FOR_EACH_ARRAY(wtgFunc_t, f, g->funcs) W3_PlacedFunc(f, (uint32_t)kind, eol, t);
+        if (g->comment || !g->enabled) continue; /* a trigger World Editor writes no function of */
+        if (g->custom) W3_PlacedText((char const *)g->text, ARRAY_COUNT(g->text), (uint32_t)kind, eol, t);
+        else FOR_EACH_ARRAY(wtgFunc_t, f, g->funcs) W3_PlacedFunc(f, (uint32_t)kind, eol, t);
     }
 }
 

@@ -3,8 +3,8 @@
  * trigger names, and what they change in the whole script (w3_jassgen_units.c's W3_JassPlaced, w3_jassgen_whole.c,
  * docs/editor/map-script.md). The maps are the fixture's Launch-generated ones (New Map's map with a Footman) with
  * more Footmen and a destructable placed as the palettes place them; the triggers are made here, with a
- * UI\TriggerData.txt of their own. World Editor declares a placement for each reference in a function it writes:
- * one in a disabled function, a disabled trigger or a custom text is not declared.
+ * UI\TriggerData.txt of their own. World Editor declares a placement for each reference in what it writes of the
+ * triggers, a custom text's included: one only in a disabled function or a disabled trigger is not declared.
  */
 #include <stdlib.h>
 #include <string.h>
@@ -14,7 +14,8 @@
 #include "games/warcraft-3/editor/ed_doodad.h"
 #include "games/warcraft-3/editor/ed_unit.h"
 
-#define TP_UNITS 6  // Footmen the test names: three declared, one in a disabled function, trigger and custom text each
+#define TP_UNITS 6  // Footmen the test names: three by GUI functions, one in a disabled function, one in a disabled
+                    // trigger, one in a custom text
 #define TP_LINE 160 // bytes; one line of the script the test looks for
 
 /* The functions the triggers name, with their parameters' types; the event and the call are Blizzard.j's. */
@@ -162,16 +163,16 @@ static char const *TP_Global(cstring_t type, cstring_t name) {
     return snprintf(line, sizeof(line), "    %-23s %-26s = null\r\n", type, name), line;
 }
 
-/* World Editor declares a global for each placed unit, then each destructable, that a function it writes names, in
- * an event, an action, a call's parameter or a block's branch, once: the triggers' globals are followed by Footmen
- * 1, 0 and 3, then the destructable. Unit Creation sets those Footmen's globals and creates the others with u; the
- * destructable gets a CreateAllDestructables of its own, which main calls. A Footman named only in a disabled
- * function, a disabled trigger or a custom text gets no global. */
+/* World Editor declares a global for each placed unit, then each destructable, that what it writes of the triggers
+ * names, in an event, an action, a call's parameter, a block's branch or a custom text, once: the triggers' globals
+ * are followed by Footmen 1, 0, 3 and 5, then the destructable. Unit Creation sets those Footmen's globals and creates
+ * the others with u; the destructable gets a CreateAllDestructables of its own, which main calls. A Footman named
+ * only in a disabled function or a disabled trigger gets no global. */
 TEST(editor_jassgen_placed, a_gui_triggers_units_and_destructable_get_their_globals_and_creation) {
     TE_Begin(NULL);
     editorExport_t const ex = GetEditorAPI(&te_import);
     FOR_LOOP(e, 2) {
-        char block[TP_LINE * 5], line[TP_LINE];
+        char block[TP_LINE * 6], line[TP_LINE];
         if (!TP_Open(&ex, e)) {
             ex.Shutdown();
             continue;
@@ -180,16 +181,16 @@ TEST(editor_jassgen_placed, a_gui_triggers_units_and_destructable_get_their_glob
         T_ASSERT(TP_Has(&out, "endglobals\r\n"));
         /* the last trigger's global, then the placements' in World Editor's grouping */
         snprintf(block, sizeof(block), "%s", TP_Global("trigger", "gg_trg_Text"));
-        static uint32_t const declared[] = { 1, 0, 3 };
-        FOR_LOOP(i, 3) strncat(block, TP_Global("unit", tp.unit[declared[i]]), sizeof(block) - strlen(block) - 1);
+        static uint32_t const declared[] = { 1, 0, 3, 5 };
+        FOR_LOOP(i, 4) strncat(block, TP_Global("unit", tp.unit[declared[i]]), sizeof(block) - strlen(block) - 1);
         strncat(block, TP_Global("destructable", tp.dest), sizeof(block) - strlen(block) - 1);
         T_ASSERT(TP_Has(&out, block));
-        FOR_LOOP(i, 3) {
+        FOR_LOOP(i, 4) {
             snprintf(line, sizeof(line), "    set %s = CreateUnit( p, 'hfoo', ", tp.unit[declared[i]]);
             T_ASSERT(TP_Has(&out, line));
         }
-        static uint32_t const plain[] = { 2, 4, 5 };
-        FOR_LOOP(i, 3) {
+        static uint32_t const plain[] = { 2, 4 };
+        FOR_LOOP(i, 2) {
             T_ASSERT(!TP_Has(&out, TP_Global("unit", tp.unit[plain[i]])));
             snprintf(line, sizeof(line), "    set u = CreateUnit( p, 'hfoo', %.1f, %.1f, ", tp.pos[plain[i]][0], tp.pos[plain[i]][1]);
             T_ASSERT(TP_Has(&out, line));
