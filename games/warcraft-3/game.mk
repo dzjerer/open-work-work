@@ -484,6 +484,7 @@ TEST_UI_SRCS := \
 	$(WC3_TEST_DIR)/test_menu_fdf.c \
 	$(WC3_TEST_DIR)/test_menu_fonts.c \
 	$(WC3_TEST_DIR)/test_menu_oracle.c \
+	$(WC3_TEST_DIR)/test_menu_trigstr_lines.c \
 	$(WC3_TEST_DIR)/test_online_list.c \
 	$(WC3_TEST_DIR)/stb_fdf_impl.c \
 	tests/test_tool_common.c
