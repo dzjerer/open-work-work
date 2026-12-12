@@ -239,6 +239,7 @@ at the same place conflict.
 | [M6: The Trigger Editor](editor/triggers.md) | `war3map.wtg` and `war3map.wct`, the Trigger Editor's window and tree, its edits, the script written from the triggers |
 | [Trigger Editor: Variables](editor/trigger-variables.md) | Creating, editing and deleting global `udg_*` variables in `[VariablesDialog]` and `[VariableDialog]` with undo/redo |
 | [Trigger Editor: GUI functions](editor/trigger-functions.md) | Adding, editing, toggling, and deleting GUI Events, Conditions, and Actions and generating their `war3map.j` script |
+| [Trigger Editor: nested functions](editor/trigger-callbacks.md) | The functions World Editor writes out of filters, operands, code parameters and blocks: their names, forms and order; `maptool -jassgen`'s GUI sections |
 | [Import Manager](editor/import-manager.md) | The Module menu's Import Manager over `war3map.imp`: import, export, the path and its custom flag, delete, as undoable edits; `maptool -imports` |
 | [Sound Editor](editor/sound-editor.md) | The Module menu's Sound Editor over `war3map.w3s`: the game's sound and music files, the map's sounds, the properties dialog, playing through the mixer |
 | [A map's atmosphere for the AI bridge](editor/ai-atmosphere.md) | `ed_atmosphere`: terrain fog, global weather, light and sound environments, water tint |
@@ -248,6 +249,7 @@ at the same place conflict.
 | [Scattering doodads for the AI bridge](editor/ai-scatter.md) | `ed_scatter`: forests, flowers and lily pads strewn where the ground takes them, as one edit |
 | [Turning triggers off and deleting them for the AI bridge](editor/ai-triggers.md) | `ed_trig_set` and `ed_trig_delete`: a trigger's Enabled and Initially On, and its deletion, as the Trigger Editor's context menu makes them |
 | [Global variables and the map's script header for the AI bridge](editor/ai-trigger-vars.md) | `ed_trig_var` and `ed_trig_header`: a global made as the Variable editor makes it, and the map's custom script code every trigger can call |
+| [Deleting custom objects for the AI bridge](editor/ai-obj-delete.md) | `ed_obj_delete`: a custom unit, item, ability or upgrade taken out as the Object Editor's Delete takes it, one undoable edit |
 | [Live AI bridge](editor/ai-bridge.md) | Live request/reply mailbox (`ed_bridge`), high-level undoable map-building commands (`ed_info`, `ed_terrain`, `ed_spawn`, `ed_obj_*`, `ed_trig_*`) and MCP/CLI co-building tools |
 | [One undo step per AI request](editor/ai-batch.md) | `ed_begin` and `ed_end`: the edits of a bridge request are one entry of the undo history |
 
