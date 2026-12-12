@@ -826,7 +826,7 @@ TEST(wc3_multiboard, blank_unsized_row_does_not_bloat_board_width) {
     multiboard_t *board;
     mbCaptureSaved_t saved;
     float const cols_w[4] = { 0.08f, 0.055f, 0.045f, 0.03f };
-    float expected_list = (0.08f + 0.055f + 0.045f + 0.03f) * UI_BASE_WIDTH;
+    float expected_list = 0.08f + 0.055f + 0.045f + 0.03f; /* row 0's widths, FDF units as 1.29.2 draws them */
     float expected_strip;
 
     setup_test_world();

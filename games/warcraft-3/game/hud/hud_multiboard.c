@@ -3,10 +3,10 @@
 #include "hud_local.h"
 #include "common/player_colors.h"
 
-/* MultiBoard.fdf authors no cell frames; row pitch matches retail's 1.25x title font (0.01375 at 0.011), and
- * non-blank unsized cells share BZ_WC3_MB_DEFAULT_BOARD_WIDTH across the row's columns. */
+/* MultiBoard.fdf authors no cell frames; row pitch matches retail's 1.25x title font (0.01375 at 0.011), and a cell
+ * MultiboardSetItemWidth never sized is BZ_WC3_MB_DEFAULT_ITEM_WIDTH wide. */
 #define BZ_WC3_MB_ROW_FONT_HEIGHTS 1.25f // rows per title font height; 0.011 font gives a 0.01375 row
-#define BZ_WC3_MB_DEFAULT_BOARD_WIDTH 0.273f // FDF units; shared across a non-blank row when MultiboardSetItemWidth was not called
+#define BZ_WC3_MB_DEFAULT_ITEM_WIDTH 0.03f // FDF units; an unsized cell, 30 px steps on 1.29.2 probe boards at 962 px a unit
 #define BZ_WC3_MB_ICON_INSET 0.001f // FDF units; keeps a cell icon inside its row above and below
 #define BZ_WC3_MB_ICON_GAP 0.001f // FDF units; between a cell icon and its text
 #define BZ_WC3_MB_NAME_MIN_WIDTH 0.105f // FDF units; Team Resources name column floor, aligns the resource columns
@@ -47,16 +47,11 @@ static uint32_t MultiboardFont(void) {
     return font ? font : GI_FontIndex(&gi, "Fonts\\FRIZQT__.TTF", HUD_FONT_SIZE);
 }
 
-/* MultiboardSetItemWidth takes a fraction of the screen width (TriggerStrings: "% of the total screen width"); the
- * 4:3 screen is UI_BASE_WIDTH FDF units wide. */
-static float MultiboardItemWidth(struct gmultiboardcell_s const *cell, float default_width) {
-    return cell->width > 0.0f ? cell->width * UI_BASE_WIDTH : default_width;
-}
-
-static bool MultiboardRowBlank(struct gmultiboardcell_s const *row, uint32_t cols) {
-    FOR_LOOP(c, cols)
-        if (row[c].width > 0.0f || row[c].show_icon || (row[c].show_value && row[c].value[0])) return false;
-    return true;
+/* A cell's width in FDF units. MultiboardSetItemWidth's value is FDF units as it stands, though TriggerStrings calls
+ * it "% of the total screen width": 0.10, 0.06 and 0.02 cells measured 97, 58 and 20 px on a 1.29.2 board at 962 px a
+ * unit. It was multiplied by the 0.8-wide 4:3 screen, which shortened every sized cell by a fifth. */
+static float MultiboardItemWidth(struct gmultiboardcell_s const *cell) {
+    return cell->width > 0.0f ? cell->width : BZ_WC3_MB_DEFAULT_ITEM_WIDTH;
 }
 
 /* MultiBoard.fdf puts MultiboardListContainer 0.001 inside MultiboardBackdrop on the left, right and bottom while the
@@ -71,16 +66,12 @@ static multiboardMetrics_t MultiboardMeasure(multiboardView_t const *view) {
     float const top = MAX(-list_y[FPP_MIN].offset, insets[1]);
     float const bottom = MAX(list_y[FPP_MAX].offset, insets[2]);
     float const font = mb->MultiboardTitle->Font.Size > 0.0f ? mb->MultiboardTitle->Font.Size : 0.011f;
-    float const fallback = view->cols ? BZ_WC3_MB_DEFAULT_BOARD_WIDTH / (float)view->cols : 0.0f;
     multiboardMetrics_t m = { .row = font * BZ_WC3_MB_ROW_FONT_HEIGHTS,
                               .cell_x = left - list[FPP_MIN].offset, .cell_y = top + list_y[FPP_MIN].offset };
-    FOR_LOOP(r, view->rows) {
-        struct gmultiboardcell_s const *row = &view->cells[r * view->cols];
-        float width = 0.0f;
-        if (MultiboardRowBlank(row, view->cols)) continue;
-        FOR_LOOP(c, view->cols) width += MultiboardItemWidth(&row[c], fallback);
-        m.list = MAX(m.list, width);
-    }
+    /* Row 0 alone sizes the board, as in 1.29.2: a 0.10 cell in row 0 widened a probe board by 0.07 while 0.10 and
+     * 0.08 cells further down ran past its border. The widest row sized it before, so Castle Fight's "Round Time"
+     * row of 7% + 4 x 2% + 3% stretched a board its other rows draw at 6 x 0.03. */
+    if (view->rows) FOR_LOOP(c, view->cols) m.list += MultiboardItemWidth(&view->cells[c]);
     m.body = top + view->rows * m.row + bottom;
     m.strip = MAX(0.0f, m.list + left + right - mb->Multiboard->Width +
                         mb->MultiboardTitleBackdrop->Points.x[FPP_MAX].offset);
@@ -180,7 +171,6 @@ static void MultiboardWrite(edict_t *ent, multiboardView_t const *view) {
     UI_WriteFrame(mb->MultiboardTitleBackdrop);
     UI_WriteFrame(mb->MultiboardTitle);
     if (!view->minimized) {
-        float const fallback = view->cols ? BZ_WC3_MB_DEFAULT_BOARD_WIDTH / (float)view->cols : 0.0f;
         UI_WriteFrame(body);
         UI_WriteFrame(list);
         list_number = UI_GetWrittenFrameNumber(list);
@@ -188,7 +178,7 @@ static void MultiboardWrite(edict_t *ent, multiboardView_t const *view) {
             float x = m.cell_x;
             for (uint32_t c = 0; c < view->cols; c++) {
                 struct gmultiboardcell_s const *cell = &view->cells[r * view->cols + c];
-                float const w = MultiboardItemWidth(cell, fallback);
+                float const w = MultiboardItemWidth(cell);
                 if (!MultiboardCell(list_number, x, m.cell_y + r * m.row, m.row, cell)) {
                     MultiboardReportFull(view, r, c);
                     r = view->rows;
@@ -208,7 +198,7 @@ static gameClient_t *MultiboardOwner(uint32_t player) {
 
 static void TeamCell(struct gmultiboardcell_s *cell, float width, cstring_t icon, color32_t color, cstring_t fmt, ...) {
     va_list args;
-    *cell = (struct gmultiboardcell_s){ .width = width / UI_BASE_WIDTH, .show_value = true, .show_icon = icon != NULL,
+    *cell = (struct gmultiboardcell_s){ .width = width, .show_value = true, .show_icon = icon != NULL,
                                        .value_color_set = true, .value_color = color };
     if (icon) strlcpy(cell->icon, UI_ThemeImagePath(icon), sizeof(cell->icon));
     va_start(args, fmt);
