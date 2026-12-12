@@ -272,9 +272,13 @@ typedef struct {
 /* =========================================================================
  * AbilityData.slk
  * =========================================================================*/
+/* One Data cell of an ability level, read three ways (g_metadata.c's ability_schema): as a number, as an object ID,
+ * and as authored text for the string fields AbilityMetaData types orderString (Channel's Base Order ID, DataF) or a
+ * map's w3a writes as a string; text is NULL where neither authors one. */
 typedef struct {
     float number;
     uint32_t id;
+    cstring_t text;
 } abilityDataValue_t;
 
 typedef struct {

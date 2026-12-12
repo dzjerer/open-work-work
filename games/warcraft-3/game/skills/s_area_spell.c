@@ -1042,9 +1042,10 @@ void S_ChannelThink(edict_t *ent) {
 /* Name=Channel
  * The generic base maps build custom spells on: DataB is the target type
  * (S_SpellTargetTypeForCode), DataA the follow-through time the caster keeps
- * channeling, DataC bit 1 makes the button visible. The effect itself comes
- * from the map's SPELL_* triggers, which the shared cast pipeline fires. */
-BZ_SIMPLE_SPELL_PROC(AbilityChannel) {
+ * channeling, DataC bit 1 makes the button visible, DataF the Base Order ID
+ * the spell answers. The effect itself comes from the map's SPELL_* triggers,
+ * which the shared cast pipeline fires. */
+static void channel_execute(edict_t *caster, abilityitem_t const *spell) {
     uint32_t const level = S_SpellLevel(caster, spell->code);
     float const follow_through = S_SpellData(spell->code, level, 1);
     edict_t *thinker;
@@ -1054,4 +1055,22 @@ BZ_SIMPLE_SPELL_PROC(AbilityChannel) {
     if (!thinker) return;
     thinker->spawn_time = G_Time() + (uint32_t)(MAX(0.0f, follow_through) * 1000.0f);
     thinker->think = S_ChannelThink;
+}
+
+/* Channel answers the order its Base Order ID names at the caster's level of it ("berserk" for a map's custom spell,
+ * ANcl's own "channel"), compared by order id as retail resolves the string, so a name outside the order table
+ * answers nothing. The order table knows no such order: a custom Channel was refused every order string before. */
+static bool channel_answers(edict_t *caster, uint32_t code, cstring_t order) {
+    cstring_t const base = G_AbilityLevel(code, S_SpellLevel(caster, code))->data[5].text; /* DataF */
+    uint32_t const id = G_OrderId(order);
+    return id && base && G_OrderId(base) == id;
+}
+
+BZ_ABILITY_PROC(CAbilityChannel) {
+    abilityitem_t const *spell = call ? call->item : NULL;
+    switch (msg) {
+    case A_EXECUTE: channel_execute(ent, spell); return true;
+    case A_BASE_ORDER: return spell && channel_answers(ent, spell->code, call->order) ? spell->code : 0;
+    default: return CAbilitySimpleSpell(ent, msg, call);
+    }
 }

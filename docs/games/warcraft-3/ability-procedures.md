@@ -78,11 +78,27 @@ Delayed work stores the rawcode and entity state, then resolves the current regi
 | `A_LEVEL` | owning unit; current behavior-specific level |
 | `A_LEVEL_CHANGED` | `level`; rank-change notification |
 | `A_ORDER` | `order`; nonzero when accepted |
+| `A_BASE_ORDER` | `order`; the item's rawcode when its authored data names that order (Channel's Base Order ID), else 0 |
 | `A_UPDATE` | persistent per-unit behavior tick |
 
 Flags, target shape and supported order names are read directly from `ability_t`; there are no query messages
 for registry metadata. `AB_SPELL`, `AB_COMMAND`, `AB_ITEM`, `AB_UPDATE`, `AB_CHANNEL`, `AB_TOGGLE` and
 `AB_AUTOCAST` declare the paths that may send the corresponding messages.
+
+### Orders an ability authors
+
+An order string reaches a spell through `unit_spell_code_for_order` (`m_unit.c`): first `ability_t.orders`, then the
+order table's ability column (`g_orders.c`), both naming stock abilities only, and each answering only with an ability
+the unit has. Last it asks `S_UnitAbilityForOrder` (`s_skills.c`), which sends `A_BASE_ORDER` to the unit's learned
+hero abilities, its list and the abilities a script added, in that order, until one returns its rawcode.
+AbilityMetaData types three Data fields `orderString`: Channel's `Ncl6` (`DataF`), and `spb5` and `Ans5` (`DataE`).
+Only Channel (`ANcl`) answers so far: `CAbilityChannel` returns its rawcode when the order's id equals that of its
+Base Order ID, `DataF` at the caster's level of it, so a name outside the order table answers nothing. `DataF` is
+kept as text through the `DataF` view of `abilityDataValue_t.text` (`ability_schema`, `g_metadata.c`; stock ANcl's
+is `channel`, levels 2 to 4 `-`), and a map's `w3a` string Data field (`Ncl6`) lands in the same `text`. Because the
+stock answers come first, a stock ability the unit has keeps its order when a Channel shares it. A profile `Order`
+string chooses no spell. The command card casts by the button's rawcode and resolves no order string. Tests:
+`wc3_spell.channel_base_order_*` (`t_channel_base_order.c`).
 
 ## Delegation
 

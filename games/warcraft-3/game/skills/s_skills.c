@@ -1103,6 +1103,34 @@ abilityOrderResult_t S_UnitIssuedTargetOrder(edict_t *issuer, cstring_t order, e
         issuer, A_ISSUED_TARGET_ORDER, &call, true, false, false);
 }
 
+/* One ability of S_UnitAbilityForOrder: its rawcode when the unit has it and its procedure answers the order. */
+static uint32_t unit_order_ability_try(edict_t *ent, cstring_t order, uint32_t code) {
+    abilityitem_t const item = S_AbilityItem(code);
+    abilityCall_t const call = MAKE(abilityCall_t, .item = &item, .order = order);
+    return item.ability && G_UnitAbilityLevel(ent, code) ? (uint32_t)S_AbilityMessage(ent, A_BASE_ORDER, &call) : 0;
+}
+
+/* The order table names stock abilities' orders only; an ability whose order is its own authored data (Channel's
+ * Base Order ID) answers A_BASE_ORDER instead. Learned hero abilities, the unit's list, then the ones a script added,
+ * as unit_spell_code_for_base walks them (the authored-ability walker above skips learned ranks); the first that
+ * answers wins, 0 when none does. */
+uint32_t S_UnitAbilityForOrder(edict_t *ent, cstring_t order) {
+    uint32_t code = 0;
+    if (!ent || !order) return 0;
+    FOR_LOOP(i, ent->unit_state ? MAX_HERO_ABILITIES : 0)
+        if ((code = unit_order_ability_try(ent, order, ent->unit_state->ranks[i].code))) return code;
+    if (ent->data.UnitAbilities && ent->data.UnitAbilities->abilList) {
+        PARSE_LIST(ent->data.UnitAbilities->abilList, token, parse_segment) {
+            uint32_t listed = 0;
+            if (strlen(token) == 4) memcpy(&listed, token, 4);
+            if ((code = unit_order_ability_try(ent, order, listed))) return code;
+        }
+    }
+    FOR_LOOP(i, ent->unit_state ? ARRAY_COUNT(ent->unit_state->overrides.added) : 0)
+        if ((code = unit_order_ability_try(ent, order, ent->unit_state->overrides.added[i]))) return code;
+    return 0;
+}
+
 /* Accepted instant/spell orders can leave the current movement object untouched.
  * Give registered policies and innate behavior owners a generic post-accept hook. */
 bool S_UnitAbilityOrderAccepted(edict_t *ent, cstring_t order) {

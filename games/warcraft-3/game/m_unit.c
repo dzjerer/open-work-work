@@ -755,7 +755,7 @@ static uint32_t unit_spell_code_for_base(edict_t const *unit, uint32_t base_code
     return G_UnitAbilityLevel(unit, base_code) ? base_code : 0;
 }
 
-static uint32_t unit_spell_code_for_order(edict_t const *unit, cstring_t order) {
+static uint32_t unit_spell_code_for_order(edict_t *unit, cstring_t order) {
     if (!unit || !order) return 0;
     if ((!strcmp(order, "burrow") || !strcmp(order, "unburrow")) &&
         (unit->class_id == MAKEFOURCC('u','c','r','y') || unit->class_id == MAKEFOURCC('u','c','r','m'))) {
@@ -777,7 +777,9 @@ static uint32_t unit_spell_code_for_order(edict_t const *unit, cstring_t order) 
             if (resolved && S_SpellAbilityForCode(resolved)) return resolved;
         }
     }
-    return 0;
+    /* An ability whose order is its own data answers last, so a stock ability the unit has keeps its order. Before,
+     * the order table above was the only answer: a map's Channel based on "berserk" (DataF) was refused the order. */
+    return S_UnitAbilityForOrder(unit, order);
 }
 
 static uint32_t issued_order_ids[MAX_ENTITIES];
