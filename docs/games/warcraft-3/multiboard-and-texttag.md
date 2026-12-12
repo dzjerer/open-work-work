@@ -94,13 +94,19 @@ mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
   edges.
 - **Text anchored top and bottom** spans them: `hud.c` no longer gives such single-line text its font size as height,
   which the client kept bottom-anchored and which dropped the title to the strip's bottom edge.
-- **Widths.** `MultiboardSetItemWidth` is a fraction of the screen width (TriggerStrings: "% of the total screen
-  width"), so a cell is `width * 0.8` FDF units; BattleShips' 10/5.5/3.3/3.7 % columns are 0.08/0.044/0.0264/0.0296.
-  Each row lays its cells out by its own widths, as stored. Non-blank rows with unsized cells share 0.273 across the
-  row (TODO: the exact retail default for non-blank unsized cells is unverified); completely blank unsized separator
-  rows contribute 0 width so they do not widen narrow boards. The title strip is as wide as the title (client-measured,
-  padded by the strip's `BackdropCornerSize` each side) or as wide as the widest row plus the border/list insets:
-  `hud.multiboard_width`, a native frame sized to the title text, carries the strip's left edge.
+- **Widths.** `MultiboardSetItemWidth`'s value is FDF units as it stands (0.8 is the 4:3 screen), although
+  TriggerStrings calls it "% of the total screen width": BattleShips' 10/5.5/3.3/3.7 % columns are
+  0.10/0.055/0.033/0.037. A cell never sized is 0.03 wide on its own. Each row lays its cells out by its own widths,
+  but only row 0's widths size the board; wider rows below run past its border. The title strip is as wide as the title
+  (client-measured, padded by the strip's `BackdropCornerSize` each side) or as wide as row 0 plus the border/list
+  insets: `hud.multiboard_width`, a native frame sized to the title text, carries the strip's left edge.
+- **How the widths were measured.** Three 4x4 probe boards ("rc" in each cell) on a copy of `(2)BootyBay.w3m`, run in
+  1.29.2 on a hidden display ([retail camera tracing](retail-camera-tracing.md#a-scripted-probe-on-a-hidden-display),
+  framebuffer read with Xvfb `-fbdir`) at 1024x576, 962 px per FDF unit. Unsized cells step 30 px; 0.10, 0.06 and
+  0.02 cells in rows 1 to 3 measured 97, 58 and 20 px and left the board's border where it was (887 to 1020 px); a
+  0.10 cell in row 0 moved its left border 67 px out. Castle Fight 1.14b's "Stats" board shows the result: its
+  "Round Time" row (7 % + 4 x 2 % + 3 %) puts "0:00" under "Wins", whose rows above are 6 x 0.03. Test:
+  `wc3_multiboard_row_widths.*`.
 - **Height and border insets.** `MultiBoard.fdf` sets `MultiboardListContainer` 0.001 inside `MultiboardBackdrop` on
   the left, right and bottom while the border art uses 0.005 `BackdropBackgroundInsets`. `MultiboardMeasure` takes the
   larger of the list offset and the backdrop background inset on each edge, padding the body and shifting cell origins
@@ -131,7 +137,7 @@ later and `click_at` on the button centre (1258, 56 at 1280x720).
 ## Presentation Gaps
 
 - **Multiboard HUD:** see [HUD](#hud). Single-board ownership is per client; showing a custom board replaces the previous custom board. Custom boards take precedence over Team Resources, and suppression hides both without changing requested visibility; see [Team Resources and Advanced Shared Control](team-resources.md).
-- **Retail parity gaps:** default width for non-blank unsized cells and per-row versus per-column alignment remain unverified; 16:9 corner placement, row pitch (~0.0137 FDF), and unclipped cell text overflow are confirmed against a 1.29.2 capture.
+- **Retail parity gaps:** cell widths, the 0.03 default and row 0's board width are measured (see [HUD](#hud)); 16:9 corner placement, row pitch (~0.0137 FDF), and unclipped cell text overflow are confirmed against a 1.29.2 capture. Open: the hidden-display captures above drew the board at the right edge of the centered 4:3 area (1020 of a 1024-px window, with widescreen console fillers), where the earlier capture shows it at the screen's edge.
 - **TextTag coordinates:** `SetTextTagPos` stores world X/Y and a terrain-relative height offset and detaches any previous unit anchor. `SetTextTagPosUnit` retains its unit-following behavior; both reuse the existing keyed text-tag presentation and saved state.
 - **TextTag draw:** JASS texttags publish keyed `TE_TEXT_TAG` create/update/remove events with resolved text, colour, font, anchor, visibility, motion and lifetime. The generic client updates one active label per texttag handle, follows a unit anchor, and draws it with the same world-text renderer as one-shot `TE_FLOATING_TEXT`. Resource-gain labels remain independent one-shot events ([resource-gain-text.md](resource-gain-text.md)).
 

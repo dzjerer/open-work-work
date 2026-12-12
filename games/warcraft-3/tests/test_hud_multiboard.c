@@ -18,7 +18,7 @@ typedef enum { MB_CORNER, MB_ROOT, MB_BUTTON, MB_STRIP, MB_TITLE, MB_BODY, MB_FR
 #define MB_SQUARE 0.026f      // FDF units; the fixture's Multiboard/minimize button square (retail 0.024)
 #define MB_OVERLAP 0.0061f    // FDF units; the fixture's strip and body overlap into the button (retail 0.0057)
 #define MB_CORNER_ART 0.0125f // FDF units; MultiboardTitleBackdrop's BackdropCornerSize, the title's side padding
-#define MB_CELL 0.04f         // FDF units; MultiboardSetItemWidth 0.05 of the 0.8-wide 4:3 screen
+#define MB_CELL 0.05f         // FDF units; MultiboardSetItemWidth 0.05, which 1.29.2 draws as FDF units unscaled
 #define MB_INSET 0.005f       // FDF units; MultiboardBackdrop's BackdropBackgroundInsets on all four sides
 #define MB_ROW 0.015f         // FDF units; a row: the fixture's 0.012 title font times the 1.25 row spacing
 #define MB_TEXT_W 0.005f      // UI units per byte; the stub text measure below
@@ -77,7 +77,7 @@ TEST(wc3_multiboard_layout, board_sits_in_the_top_right_corner_at_4_3_and_16_9) 
     FOR_LOOP(s, sizeof(screens) / sizeof(screens[0])) {
         rect_t r[MB_FRAMES];
         float const title = strlen("Battle Ships - Normal Play") * MB_TEXT_W + 2.0f * MB_CORNER_ART;
-        T_ASSERT(mb_layout(screens[s].size, 4, false, r));
+        T_ASSERT(mb_layout(screens[s].size, 2, false, r));
         T_FEQ(SCR_UICanvasWidth(), screens[s].width, 0.0001f);
         T_FEQ(r[MB_CORNER].x, 0.0f, MB_EPS);
         T_FEQ(r[MB_CORNER].w, screens[s].width, MB_EPS);
@@ -87,7 +87,7 @@ TEST(wc3_multiboard_layout, board_sits_in_the_top_right_corner_at_4_3_and_16_9) 
         T_FEQ(r[MB_ROOT].h, MB_SQUARE, MB_EPS);
         T_FEQ(r[MB_BUTTON].x, r[MB_ROOT].x, MB_EPS);
         T_FEQ(r[MB_BUTTON].w, MB_SQUARE, MB_EPS);
-        /* Four 0.04 cells are narrower than the title, so the title sets the strip. */
+        /* Two 0.05 cells are narrower than the title, so the title sets the strip. */
         T_FEQ(mb_right(r[MB_STRIP]), r[MB_ROOT].x + MB_OVERLAP, MB_EPS);
         T_FEQ(r[MB_STRIP].w, title, MB_EPS);
         T_FEQ(r[MB_STRIP].y, r[MB_ROOT].y, MB_EPS);
@@ -104,7 +104,7 @@ TEST(wc3_multiboard_layout, board_sits_in_the_top_right_corner_at_4_3_and_16_9) 
     }
 }
 
-/* Eight 0.04 cells outgrow the title: the strip widens until the backdrop holds the cells inside its border insets. */
+/* Eight 0.05 cells outgrow the title: the strip widens until the backdrop holds the cells inside its border insets. */
 TEST(wc3_multiboard_layout, wide_cells_widen_the_title_strip_and_backdrop) {
     rect_t r[MB_FRAMES];
     T_ASSERT(mb_layout(MAKE(size2_t, 1280, 720), 8, false, r));
