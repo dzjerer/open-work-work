@@ -46,7 +46,7 @@ preference has no checkbox yet.
 ## What OK writes
 
 What OK writes, in World Editor's order behind a 512-byte HM3W header (the map's name, `war3map.w3i`'s flags and
-player count):
+its user slots; [every save writes it again](map-header.md)):
 
 | File | Contents |
 |---|---|

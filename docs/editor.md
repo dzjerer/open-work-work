@@ -175,6 +175,7 @@ at the same place conflict.
 | Page | What it covers |
 |---|---|
 | [M0: map-file codecs (built)](editor/codecs.md) | Readers and writers for every map file over file-shaped structs, the map document, saving, `maptool -roundtrip` |
+| [The map's HM3W header at a save](editor/map-header.md) | The 512 bytes before the archive written fresh from `war3map.w3i` at every save: name, flags, user slots; what a bare archive keeps |
 | [M1: the editor shell (built)](editor/shell.md) | The editor's window from World Editor's own data: menus, toolbar, viewport, status bar, dialogs, undo |
 | [The generalized editor platform](editor/platform.md) | Game-neutral `editor/` platform: Obsidian Dark / Light themes, dockable workspace & presets, Command Palette (`Ctrl+K`), Scene Outliner, Live Inspector, Console drawer, multi-tab maps, polymorphic undo stack, 32-bit AA GL backend |
 | [Return and Tab in the dialogs](editor/dialog-keys.md) | Return presses a dialog's OK, Tab and Shift+Tab walk its fields with the text selected |
