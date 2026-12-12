@@ -388,15 +388,19 @@ TEST(wc3_mapcodec, trigger_strings_after_a_reencoded_byte_order_mark) {
     }
 }
 
-/* A map with World Editor's 512-byte HM3W header keeps it when saved. */
+/* A map with World Editor's 512-byte HM3W header keeps it when saved: a save writes the header from war3map.w3i, as
+ * World Editor does (docs/editor/map-header.md), and this one is World Editor's for the codec fixture's war3map.w3i,
+ * its name, flags 0x8C04 and 2 user slots of its 3 players (tools/wc3fixturegen.py codec_w3i). */
 TEST(wc3_mapcodec, hm3w_header_is_kept_on_save) {
     uint32_t size = 0;
+    uint32_t const flags = 0x8C04, players = 2;
     handle_t archive = Game_ReadFile("Maps\\Codec\\TFT.w3x", &size);
     T_NOT_NULL(archive);
     if (!archive) return;
     uint8_t *bytes = calloc(1, MAPCODEC_HM3W_SIZE + size);
     w3MapDoc_t doc;
-    memcpy(bytes, "HM3W\0\0\0\0Codec fixture (TFT)", 27);
+    memcpy(bytes, "HM3W\0\0\0\0Codec fixture (TFT)", 27); /* then the name's NUL, the flags and the players */
+    memcpy(bytes + 28, &flags, 4), memcpy(bytes + 32, &players, 4);
     memcpy(bytes + MAPCODEC_HM3W_SIZE, archive, size);
     gi.MemFree(archive);
     if (mapcodec_open_bytes(&doc, bytes, MAPCODEC_HM3W_SIZE + size, "HM3W map")) {

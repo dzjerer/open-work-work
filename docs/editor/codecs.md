@@ -10,7 +10,7 @@ them back, so a reader and its writer cannot disagree about a field.
 |---|---|
 | `games/warcraft-3/common/w3_codec.c`, `.h` | The grammar engine. An `mcField_t` row is a scalar, a string, an array (its count from a `uint32` on disk, one element, the rest of the file, the product of two fields, or a field already read), an optional trailing table (`MC_HAS`), a check (`MC_CHECK`: magic, supported version) or a custom production (`MC_CALL`). Rows can depend on a field of the file, the record or its parent. `MC_Walk` reads or writes, `MC_Release` frees |
 | `games/warcraft-3/common/w3_mapfiles.c`, `.h` | One struct and one schema per file, the codec registry `w3_codecs[]` (archive name, alias, grammar, layout choice), `W3_DecodeFile`, `W3_EncodeFile`, `W3_FreeFile`, `W3_FileKind` |
-| `games/warcraft-3/common/w3_mapdoc.c`, `.h` | The map document: `W3Map_Open` reads every file of an archive held in memory, `W3Map_Decode` decodes what a codec knows (`war3map.w3i` first), `W3Map_Save` writes a new archive behind the map's own HM3W header with a fresh `(listfile)`, `W3Map_RoundTrips` compares one file, `W3Map_Add` adds a file built in memory (encoded, then decoded again, as an opened map holds it) |
+| `games/warcraft-3/common/w3_mapdoc.c`, `.h` | The map document: `W3Map_Open` reads every file of an archive held in memory, `W3Map_Decode` decodes what a codec knows (`war3map.w3i` first), `W3Map_Save` writes a new archive behind an HM3W header written fresh from `war3map.w3i` ([the header](map-header.md)) with a fresh `(listfile)`, `W3Map_RoundTrips` compares one file, `W3Map_Add` adds a file built in memory (encoded, then decoded again, as an opened map holds it) |
 | `common/mpq.c` | `SFileCreateArchiveWithPrefix` (writes a header before the MPQ, offsets relative to the MPQ as Storm reads them) and `SFileCountFiles` (block-table files, named or not) |
 | `tools/maptool.c` | `maptool -roundtrip <map> [-mpq <archive>] [-save <out>] [-v]`; `tools/oww.py roundtrip` runs it over every map of your `.wc3data` install ([tools](https://github.com/saschb2b/open-work-work/blob/dev/tools/README.md#maptool)) |
 
@@ -47,7 +47,8 @@ leaves bytes over or fails, keeps the other layout if it reads the file exactly.
 (`CM_SKIN_GAME_VERSION`).
 
 **Saving.** `(listfile)` is written anew; `(attributes)` (CRCs and times of the old blocks) and `(signature)` no longer
-match and are dropped. A map without a listfile is read through the well-known names and the names in
+match and are dropped. The 512-byte HM3W header before the archive is written from `war3map.w3i` (name, flags, user
+slots), as World Editor writes it at every save; a bare archive stays without one ([the header](map-header.md)). A map without a listfile is read through the well-known names and the names in
 `war3map.imp`; files no name reaches cannot be carried over, and `maptool` reports how many.
 
 **Checks.** `make test-wc3-engine` runs `wc3_mapcodec.*` in its RoC and TFT shards: every file of every map

@@ -1,10 +1,14 @@
 #include "games/warcraft-3/common/w3_mapdoc.h"
+#include "games/warcraft-3/common/w3_props.h"
+#include "common/mapinfo.h"
 #include "common/mpq.h"
 #include <ctype.h>
 #include <stdlib.h>
 
 #define W3MAP_HEADER_SEARCH 1024 // bytes; Storm and common/mpq.c look this far for "MPQ\x1a" behind a map's HM3W header
 #define W3MAP_MAX_FILES 4096     // entries; hash table sizing for a saved map, well above any retail map's file count
+#define W3MAP_HM3W MAKEFOURCC('H', 'M', '3', 'W') // the map header's magic, its first four bytes
+#define W3MAP_HEADER_FIXED 17    // bytes of the header that are not the name: magic, zero, the name's NUL, flags, users
 
 /* Files a map may hold that no listfile is needed to find: the map's own files besides the codec ones. Protected maps
  * strip the (listfile); these and the imports war3map.imp names are what can still be read from them. */
@@ -31,7 +35,7 @@ static bool W3Map_SameName(cstring_t a, cstring_t b) {
     return *a == *b;
 }
 
-w3MapFile_t *W3Map_Find(w3MapDoc_t *doc, cstring_t name) {
+w3MapFile_t *W3Map_Find(w3MapDoc_t const *doc, cstring_t name) {
     FOR_EACH_ARRAY(w3MapFile_t, file, doc->files) if (W3Map_SameName(file->name, name)) return file;
     return NULL;
 }
@@ -184,11 +188,50 @@ bool W3Map_Add(w3MapDoc_t *doc, w3MapFile_t const *in, char *err, size_t errsz) 
     return true;
 }
 
+void W3Map_Header(w3iFile_t const *w3i, wtsFile_t const *wts, uint8_t out[W3MAP_HEADER]) {
+    uint32_t const magic = W3MAP_HM3W;
+    uint32_t players = 0;
+    cstring_t const name = W3_TextOf(wts, w3i->name);
+    /* The count is of the user (human) slots, not of every player: all 337 maps of the 1.29.2 install hold that, 149
+     * of them with computer or neutral players besides (maptool -roundtrip). New Map's header counted every player,
+     * which only its one user player made right. */
+    FOR_EACH_ARRAY(w3iPlayer_t, p, w3i->playerList) players += p->type == kPlayerTypeHuman;
+    /* TODO: a name too long for the header is cut; what World Editor does with one is not known (the longest of the
+     * install's 187 maps has 34 bytes) */
+    size_t const len = MIN(strlen(name), (size_t)W3MAP_HEADER - W3MAP_HEADER_FIXED);
+    memset(out, 0, W3MAP_HEADER);
+    memcpy(out, &magic, 4), memcpy(out + 8, name, len); /* the name's NUL is the memset's */
+    memcpy(out + 9 + len, &w3i->flags, 4), memcpy(out + 13 + len, &players, 4);
+}
+
+/* Whether a save writes the header World Editor would (into head) rather than the bytes read before the archive: a
+ * map read with an HM3W header whose war3map.w3i is decoded. A map read without one (a bare archive, which World
+ * Editor does not write) is saved without one, as it always was; one whose war3map.w3i is kept as read keeps the
+ * header as read, since no edit can have changed the fields it copies; one whose name is a TRIGSTR_ reference no
+ * decoded war3map.wts holds keeps it too, logged, rather than showing the reference in the map list. */
+static bool W3Map_FreshHeader(w3MapDoc_t const *doc, uint8_t head[W3MAP_HEADER]) {
+    w3MapFile_t const *info = W3Map_Find(doc, "war3map.w3i"), *strs = W3Map_Find(doc, "war3map.wts");
+    w3iFile_t const *w3i = info ? info->data : NULL;
+    wtsFile_t const *wts = strs ? strs->data : NULL;
+    uint32_t magic = 0;
+    if (ARRAY_COUNT(doc->prefix) >= 4) memcpy(&magic, doc->prefix, 4);
+    if (magic != W3MAP_HM3W || !w3i) return false;
+    if (w3i->name && !strncmp(w3i->name, "TRIGSTR_", 8) && W3_TrigStr(wts, w3i->name) < 0)
+        return fprintf(stderr, "W3Map_Save: the map's name %s is in no war3map.wts read; its header is kept as read\n", w3i->name), false;
+    W3Map_Header(w3i, wts, head);
+    return true;
+}
+
 bool W3Map_Save(w3MapDoc_t const *doc, cstring_t path, char *err, size_t errsz) {
     handle_t archive;
     bool ok = true;
+    uint8_t head[W3MAP_HEADER];
     uint32_t const slots = MAX(ARRAY_COUNT(doc->files) + 1, W3MAP_MAX_FILES);
-    if (!SFileCreateArchiveWithPrefix(path, doc->prefix, ARRAY_COUNT(doc->prefix), slots, &archive))
+    /* The header used to be written back as read, so a map renamed, given players or flags (Map Properties, the
+     * Scenario dialog, the melee rule, ed_mapinfo) and saved kept its old name, flags and player count in the game's
+     * map list, which reads the header without opening the archive. World Editor writes it fresh at every save. */
+    bool const fresh = W3Map_FreshHeader(doc, head);
+    if (!SFileCreateArchiveWithPrefix(path, fresh ? head : doc->prefix, fresh ? W3MAP_HEADER : ARRAY_COUNT(doc->prefix), slots, &archive))
         return snprintf(err, errsz, "cannot create %s", path), false;
     FOR_EACH_ARRAY(w3MapFile_t, file, doc->files) {
         uint8_t *bytes;

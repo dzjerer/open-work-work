@@ -25,7 +25,6 @@
                              // the 187 maps); Random height field moves vertices from there
 #define W3_NEW_DRY 0x2000    // raw water level of a map without water: 106 of the 187 maps' dry vertices hold it
 #define W3_LAYER_WATER 0x200 // raw water level per cliff layer: a layer is 128 world units, a raw unit a quarter
-#define W3_NEW_HEADER 512    // bytes; the HM3W header before a map's archive: magic, 0, name, flags, players, zeros
 #define W3_CELL_IDS 18       // [TerrainCellRarity] ids: 0-15 a tile texture's extra cells, 16 and 17 its two first
 
 /* The water New Map lays over the whole map: none, or water as deep over the initial cliff level as the cliff

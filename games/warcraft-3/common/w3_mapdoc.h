@@ -4,8 +4,12 @@
 #include "games/warcraft-3/common/w3_mapfiles.h"
 
 /* A map archive opened for editing: every file it holds, decoded where a codec knows the format and kept byte for
- * byte otherwise. Saving encodes each file again and packs a new archive behind the map's own HM3W header. Owned by
- * w3_mapdoc.c; used by tools/maptool.c (-roundtrip), the codec tests and the editor. See docs/editor.md. */
+ * byte otherwise. Saving encodes each file again and packs a new archive behind an HM3W header written fresh from
+ * war3map.w3i, as World Editor writes it (docs/editor/map-header.md). Owned by w3_mapdoc.c; used by tools/maptool.c
+ * (-roundtrip), the codec tests and the editor. See docs/editor.md. */
+
+#define W3MAP_HEADER 512 // bytes; the HM3W header World Editor writes before a map's archive, as all 337 maps of the
+                         // 1.29.2 install hold it: magic, a zero, name and its NUL, flags, user slots, zeros
 
 typedef struct {
     char *name;            /* archive path as the listfile spells it */
@@ -41,9 +45,16 @@ bool W3Map_Changed(w3MapFile_t const *file);
  * file keeps in->bytes. New Map builds its map with it, the script window and maptool -script add war3map.j. On
  * failure (err says why) what in held is freed. */
 bool W3Map_Add(w3MapDoc_t *doc, w3MapFile_t const *in, char *err, size_t errsz);
-/* Write the map as a new archive at path: its prefix, every file encoded, and a fresh (listfile). */
+/* Write the map as a new archive at path: an HM3W header from W3Map_Header where the map was read with one (its prefix
+ * as read where war3map.w3i is not decoded or its name does not resolve, nothing for a bare archive), every file
+ * encoded, and a fresh (listfile). */
 bool W3Map_Save(w3MapDoc_t const *doc, cstring_t path, char *err, size_t errsz);
-w3MapFile_t *W3Map_Find(w3MapDoc_t *doc, cstring_t name);
+/* The HM3W header World Editor 1.29.2 writes at every save, which the game's map list reads without opening the
+ * archive: the magic, a zero, war3map.w3i's name as its text (a TRIGSTR_ reference resolved through wts), its flags
+ * and its user slots (players of type 1), then zeros. New Map builds its map's header with it, W3Map_Save every saved
+ * map's. */
+void W3Map_Header(w3iFile_t const *w3i, wtsFile_t const *wts, uint8_t out[W3MAP_HEADER]);
+w3MapFile_t *W3Map_Find(w3MapDoc_t const *doc, cstring_t name);
 /* The bytes of a file held as bytes (war3map.j, .shd, .wtg, .wct) as they are now: the decoded blob's, which an
  * edit changes, or the bytes read when the file is kept raw. NULL and 0 for no file. */
 uint8_t const *W3Map_Blob(w3MapFile_t const *file, uint32_t *size);

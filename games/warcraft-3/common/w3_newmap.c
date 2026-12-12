@@ -192,18 +192,6 @@ static bool W3_NewDerived(w3NewMap_t const *in, w3MapDoc_t *doc, char *err, size
     return true;
 }
 
-/* The HM3W header the map list reads before the archive: its name, flags and player count, then zeros. */
-static bool W3_NewHeader(w3MapDoc_t *doc, cstring_t name, w3iFile_t const *w3i) {
-    uint8_t *h = calloc(W3_NEW_HEADER, 1);
-    if (!h) return false;
-    uint32_t const magic = MAKEFOURCC('H', 'M', '3', 'W'), players = ARRAY_COUNT(w3i->playerList);
-    size_t const len = MIN(strlen(name), (size_t)W3_NEW_HEADER - 17);
-    memcpy(h, &magic, 4), memcpy(h + 8, name, len); /* the name's NUL is the calloc's */
-    memcpy(h + 9 + len, &w3i->flags, 4), memcpy(h + 13 + len, &players, 4);
-    doc->prefix = h, ARRAY_COUNT(doc->prefix) = W3_NEW_HEADER;
-    return true;
-}
-
 bool W3_NewMap(w3NewMap_t const *in, w3MapDoc_t *doc, char *err, size_t errsz) {
     uint32_t seed = in->seed | 1;
     *doc = (w3MapDoc_t){ .listed = true };
@@ -229,7 +217,9 @@ bool W3_NewMap(w3NewMap_t const *in, w3MapDoc_t *doc, char *err, size_t errsz) {
         *doo = (dooFile_t){ .magic = DOO_MAGIC, .version = W3_NEW_DOO, .subver = W3_NEW_DOO_SUB, .hasSpecial = true };
         *units = (unitsFile_t){ .magic = DOO_MAGIC, .version = W3_NEW_DOO, .subver = W3_NEW_DOO_SUB };
         w3r->version = W3_NEW_W3R;
-        ok = W3_NewHeader(doc, in->texts[W3N_NAME], w3i) || (snprintf(err, errsz, "out of memory"), false);
+        /* the HM3W header the map list reads, from the map's properties as every save writes it (w3_mapdoc.c) */
+        ok = (doc->prefix = malloc(W3MAP_HEADER)) || (snprintf(err, errsz, "out of memory"), false);
+        if (ok) W3Map_Header(w3i, wts, doc->prefix), ARRAY_COUNT(doc->prefix) = W3MAP_HEADER;
     }
     if (ok && in->start) { /* player 1's start as a start location, so it shows and the next player's goes beside it */
         w3UnitSite_t site = *in->start;
