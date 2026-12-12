@@ -458,6 +458,7 @@ static slkField_t const ability_meta_schema[] = {
 #define AB_F(NAME, FIELD, LEVEL, TYPE) { NAME, offsetof(AbilityData_t, level[LEVEL].FIELD), TYPE }
 #define AB_D(NAME, LEVEL, SLOT) { NAME, offsetof(AbilityData_t, level[LEVEL].data[SLOT].number), STB_SLK_FLOAT }
 #define AB_ID(NAME, LEVEL, SLOT) { NAME, offsetof(AbilityData_t, level[LEVEL].data[SLOT].id), STB_SLK_FOURCC }
+#define AB_TX(NAME, LEVEL, SLOT) { NAME, offsetof(AbilityData_t, level[LEVEL].data[SLOT].text), STB_SLK_STR }
 #define AB_F_LEVELS(NAME, FIELD, TYPE) \
     AB_F(NAME "1", FIELD, 0, TYPE), AB_F(NAME "2", FIELD, 1, TYPE), \
     AB_F(NAME "3", FIELD, 2, TYPE), AB_F(NAME "4", FIELD, 3, TYPE)
@@ -467,6 +468,9 @@ static slkField_t const ability_meta_schema[] = {
 #define AB_ID_LEVELS(NAME, SLOT) \
     AB_ID(NAME "1", 0, SLOT), AB_ID(NAME "2", 1, SLOT), \
     AB_ID(NAME "3", 2, SLOT), AB_ID(NAME "4", 3, SLOT)
+#define AB_TX_LEVELS(NAME, SLOT) \
+    AB_TX(NAME "1", 0, SLOT), AB_TX(NAME "2", 1, SLOT), \
+    AB_TX(NAME "3", 2, SLOT), AB_TX(NAME "4", 3, SLOT)
 #define BZ_AB_ROW(NAME, LEVEL, FIELD) \
     FIELD(NAME "1", LEVEL, 0), FIELD(NAME "2", LEVEL, 1), \
     FIELD(NAME "3", LEVEL, 2), FIELD(NAME "4", LEVEL, 3)
@@ -514,6 +518,9 @@ static slkField_t const ability_schema[] = {
     AB_ID_LEVELS("DataA", 0), AB_ID_LEVELS("DataB", 1), AB_ID_LEVELS("DataC", 2),
     AB_ID_LEVELS("DataD", 3), AB_ID_LEVELS("DataE", 4), AB_ID_LEVELS("DataF", 5),
     AB_ID_LEVELS("DataG", 6), AB_ID_LEVELS("DataH", 7), AB_ID_LEVELS("DataI", 8),
+    /* Channel's Base Order ID (ANcl DataF, "channel") is an order string, which neither view above keeps. Only the
+     * columns a consumer reads get the text view: every row's cells are copied, and the file has ~800 rows. */
+    AB_TX_LEVELS("DataF", 5),
     AB_F_LEVELS("UnitID", unitID, STB_SLK_FOURCC),
     AB_F_LEVELS("BuffID", buffID, STB_SLK_STR),
     AB_F_LEVELS("EfctID", efctID, STB_SLK_STR),
@@ -528,9 +535,11 @@ static slkField_t const ability_schema[] = {
     { NULL, 0, 0 }
 };
 #undef AB_ID
+#undef AB_TX
 #undef AB_D
 #undef AB_F
 #undef AB_ID_LEVELS
+#undef AB_TX_LEVELS
 #undef AB_D_LEVELS
 #undef BZ_AB_ROW
 #undef AB_F_LEVELS
@@ -2065,6 +2074,10 @@ static void ApplyMapAbilityMod(mapAbilityOverride_t *override, unitModification_
             slot->data[mod->dataPointer - 1].id = *(uint32_t const *)mod->data;
         } else if (mod->type == mod_real || mod->type == mod_unreal) {
             slot->data[mod->dataPointer - 1].number = *(float const *)mod->data;
+        } else if (UnitModificationString(mod)) {
+            /* A string field (Channel's Base Order ID, Ncl6) was dropped here, so a custom Channel kept its base's
+             * "channel". Its text lives as long as the map's object data, as atar's targs above does. */
+            slot->data[mod->dataPointer - 1].text = (cstring_t)mod->data;
         }
     }
 }

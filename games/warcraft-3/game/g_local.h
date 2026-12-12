@@ -1061,6 +1061,7 @@ typedef enum {
     A_MELEE_ATTACKED,    /* Defender status event after a melee hit; entity is the attacker. */
     A_SPELL_APPROACH_RANGE, /* Spell query: ability-specific distance for the shared approach behavior. */
     A_SPELL_TARGET_MODE, /* Spell query: choose generic point or entity target selection. */
+    A_BASE_ORDER,        /* Order query: return the item's rawcode when its authored data names call->order, else 0. */
 } abilityMsg_t;
 
 #define BZ_ABILITY_PROC(NAME) intptr_t NAME(edict_t *ent, abilityMsg_t msg, abilityCall_t const *call)
@@ -3979,6 +3980,7 @@ abilityOrderResult_t S_UnitIssuedTargetOrder(edict_t *, cstring_t, edict_t *);
 bool S_UnitQueuedOrderEvent(edict_t *, unitOrder_t const *, abilityMsg_t);
 bool S_UnitTargetAbilityOrder(edict_t *, edict_t *, cstring_t);
 bool S_UnitProjectileHit(edict_t *);
+uint32_t S_UnitAbilityForOrder(edict_t *, cstring_t);
 ability_t const *FindAbilityByOrder(cstring_t);
 ability_t const *FindAbilityByClassname(cstring_t);
 ability_t const *FindAbilityForCommand(cstring_t);
