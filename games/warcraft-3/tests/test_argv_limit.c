@@ -10,11 +10,13 @@
 
 #define ARGV_TEST_STEPS 100 // "+set test_argv_step N" triples; 301 arguments, past Quake 2's 50 and the 64 a
                             // screenshot tour (+screenshot 20 +wait 60, repeated) went over and crashed at
+#define ARGV_TEST_VAL 12 // bytes; any int's 10 digits, its sign and the NUL: with 8, GCC's -Wformat-truncation
+                         // (CI's -Werror) cannot rule out a cut "%d" of an int argument
 
 void test_commands_setup(void);
 
 /* argv[0], then steps "+set test_argv_step <1..steps>": the cvar's value says how far the line was read. */
-static int argv_test_line(cstring_t *argv, char (*vals)[8], int steps) {
+static int argv_test_line(cstring_t *argv, char (*vals)[ARGV_TEST_VAL], int steps) {
     argv[0] = "test_commands";
     for (int i = 0; i < steps; i++) {
         snprintf(vals[i], sizeof(vals[i]), "%d", i + 1);
@@ -28,7 +30,7 @@ static int argv_test_line(cstring_t *argv, char (*vals)[8], int steps) {
  * read, and the fixture archive still reads. */
 TEST(argv, long_scripted_line_keeps_every_argument) {
     static cstring_t argv[1 + ARGV_TEST_STEPS * 3];
-    static char vals[ARGV_TEST_STEPS][8];
+    static char vals[ARGV_TEST_STEPS][ARGV_TEST_VAL];
     cstring_t keep[] = { "test_commands", "-config", "" };
     int const argc = argv_test_line(argv, vals, ARGV_TEST_STEPS);
 
