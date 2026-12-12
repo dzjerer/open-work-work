@@ -25,7 +25,8 @@ and <a href="https://buymeacoffee.com/saschb2b">a coffee</a> supports the work o
 
 ## Start playing
 
-1. **Have Warcraft III.** The reference is the 1.29.2 Legacy version from Battle.net; the original CDs work too.
+1. **Have Warcraft III.** It needs the 1.29.2 Legacy version from Battle.net; the launcher refuses older
+   patches (1.28 and before, the original CDs).
    The folder needs `War3.mpq` and `War3Local.mpq`, and `War3x.mpq` and `War3xLocal.mpq` for The Frozen
    Throne.
 2. **Download Open Work Work** from the [latest release](https://github.com/saschb2b/open-work-work/releases/latest).

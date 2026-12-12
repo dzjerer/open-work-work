@@ -14,7 +14,9 @@ typedef struct {
     bool localized;    /* War3Local.mpq (and War3xLocal.mpq with TFT) present */
     bool reforged;     /* a Reforged (CASC) install without classic MPQs: not playable */
     bool old_patch;    /* War3Patch.mpq: patch 1.27 or older (1.28+ folded it into the main archives) */
-    char version[32];  /* from .build.info when Battle.net installed it, e.g. "1.29.2.9232"; empty otherwise */
+    bool too_old;      /* the version is older than 1.29: not playable, roc and tft are cleared (issue #460) */
+    char version[32];  /* .build.info's ("1.29.2.9232-legacy-tft"), else Warcraft III.exe's ("1.29.2.9231"), else
+                        * "1.27 or older" with War3Patch.mpq; empty when none of them says */
     char problem[200]; /* why it cannot play, or what is missing even though it can; empty when all is well */
     char where[40];    /* where it was found, for the setup list: "Battle.net", "Wine prefix", "SD card or USB" ... */
 } wc3Data_t;

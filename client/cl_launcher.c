@@ -953,7 +953,10 @@ launchResult_t CL_Launcher(int argc, cstring_t *argv) {
     if (Cvar_Integer("dedicated", 0)) return LAUNCH_PLAY; /* a dedicated server never shows UI */
     CL_LauncherArgs(argc, argv, &args);
     usable = dir && *dir && WC3Data_Probe(dir, &probe);
-    if (dir && *dir && !usable)
+    /* A folder that is there but cannot play (too old, damaged) says why; before, it read as "no longer in". */
+    if (dir && *dir && !usable && !probe.reforged && probe.problem[0])
+        snprintf(problem, sizeof(problem), "%s", probe.problem);
+    else if (dir && *dir && !usable)
         snprintf(problem, sizeof(problem), probe.reforged ? "%s holds Warcraft III: Reforged. Choose the classic game "
                                                             "files (the folder with War3.mpq)."
                                                           : "Your Warcraft III files are no longer in %s. Choose the "

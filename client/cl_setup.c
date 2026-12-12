@@ -208,12 +208,14 @@ static void CL_SetupDrawRows(rect_t const *box) {
     }
 }
 
-/* Nothing found: which folder is needed and where Battle.net, CD and Steam Deck players find it. */
+/* Nothing found: which folder is needed and where Battle.net, other-computer and Steam Deck players find it. The
+ * discs' own versions are older than 1.29 and refused (issue #460), so the CD row of before no longer applies. */
 static void CL_SetupDrawEmpty(rect_t const *box) {
     static cstring_t const steps[][2] = {
-        { "Battle.net", "Install Warcraft III and choose the classic version. Its folder is usually "
+        { "Battle.net", "Install Warcraft III and choose the classic version (1.29.2). Its folder is usually "
                         "\"Warcraft III (Legacy)\"." },
-        { "CD", "Install from the discs, or copy an installed Warcraft III folder to this computer." },
+        { "Copy", "Copy an installed 1.29.2 folder to this computer. Older patches and the original discs do not "
+                  "play." },
         { "Steam Deck", "Put that folder on the SD card or in Games in your home folder, then choose Search Again." },
     };
     float ty = box->y + 0.016f, tx = box->x + 0.016f, tw = box->w - 0.032f, label_w = 0.1f;
@@ -335,6 +337,8 @@ bool CL_SetupProbeFolder(cstring_t path, wc3Data_t *out, string_t notice, size_t
     if (out->reforged)
         snprintf(notice, size, "That is Warcraft III: Reforged. Open Work Work needs the classic files: in Battle.net, "
                                "install the classic (Legacy) version, then choose the folder with War3.mpq.");
+    else if (out->problem[0]) /* too old or damaged: say that, not that War3.mpq is missing */
+        snprintf(notice, size, "%s", out->problem);
     else
         snprintf(notice, size, "There is no War3.mpq in %s. Choose the folder that contains War3.mpq, usually "
                                "\"Warcraft III\" or \"Warcraft III (Legacy)\".", path);
@@ -440,7 +444,8 @@ static struct {
     bool active;
     PATHSTR dir;
     char names[BROWSE_MAX][96];
-    bool war3[BROWSE_MAX], reforged[BROWSE_MAX];
+    bool war3[BROWSE_MAX];
+    cstring_t bad[BROWSE_MAX]; /* the red tag of a folder that holds Warcraft III but cannot play, or NULL */
     uint32_t count;
     int focus;   /* 0: "up one folder", 1..count: folders, count+1+n: button n */
     int scroll;
@@ -480,7 +485,8 @@ static void CL_BrowseOpen(cstring_t dir) {
             (int)sizeof(full))
             full[0] = '\0';
         browse.war3[i] = full[0] && WC3Data_Probe(full, &probe);
-        browse.reforged[i] = full[0] && !browse.war3[i] && probe.reforged;
+        browse.bad[i] = !full[0] || browse.war3[i] ? NULL : probe.reforged ? "Reforged: cannot play"
+                      : probe.too_old ? "Too old: cannot play" : NULL;
     }
     browse.here_ok = WC3Data_Probe(browse.dir, &probe);
     browse.focus = browse.here_ok ? (int)browse.count + 1 + BROWSE_USE : (browse.count ? 1 : 0);
@@ -572,7 +578,8 @@ static bool CL_BrowseDraw(float W) {
     for (int i = 0; i < BROWSE_ROWS; i++) {
         int const item = browse.scroll + i;
         rect_t const rect = { box.x + 0.008f, box.y + 0.01f + i * row_h, box.w - 0.016f, row_h - 0.002f };
-        bool const war3 = item > 0 && browse.war3[item - 1], reforged = item > 0 && browse.reforged[item - 1];
+        bool const war3 = item > 0 && browse.war3[item - 1];
+        cstring_t const bad = item > 0 ? browse.bad[item - 1] : NULL;
         if (i >= browse.visible || item > (int)browse.count) {
             browse.rows[i] = (rect_t){ 0 };
             continue;
@@ -583,8 +590,8 @@ static bool CL_BrowseDraw(float W) {
         CL_SetupText(&(setupText_t){ look.body, item == 0 ? "..  (up one folder)" : browse.names[item - 1],
                                      rect.x + 0.012f, rect.y + 0.006f, rect.w - 0.16f,
                                      war3 ? SETUP_YELLOW : SETUP_WHITE, FONT_JUSTIFYLEFT });
-        if (war3 || reforged)
-            CL_SetupText(&(setupText_t){ look.small, war3 ? "Warcraft III" : "Reforged: cannot play", rect.x,
+        if (war3 || bad)
+            CL_SetupText(&(setupText_t){ look.small, war3 ? "Warcraft III" : bad, rect.x,
                                          rect.y + 0.007f, rect.w - 0.012f, war3 ? SETUP_YELLOW : SETUP_RED,
                                          FONT_JUSTIFYRIGHT });
     }
